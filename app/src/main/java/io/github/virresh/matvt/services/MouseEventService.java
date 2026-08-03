@@ -17,18 +17,17 @@ import io.github.virresh.matvt.engine.impl.ShellInputDispatchMouseEngine;
 import io.github.virresh.matvt.helper.AccessibilityUtils;
 import io.github.virresh.matvt.helper.AppPreferences;
 import io.github.virresh.matvt.helper.KeyDetection;
-import io.github.virresh.matvt.helper.KeyEventHandler;
 import io.github.virresh.matvt.view.MouseCursorView;
 import io.github.virresh.matvt.view.OverlayView;
 
 public class MouseEventService extends AccessibilityService {
 
     private MouseEmulationEngine mEngine;
+    private OverlayView mOverlayView;
     private static final String TAG_NAME = "MATVT_SERVICE";
 
     private static MouseEventService selfReference;
     private AppPreferences appPreferences;
-    private KeyEventHandler keyEventHandler;
     private LocalBroadcastManager broadcastManager;
 
 
@@ -48,7 +47,6 @@ public class MouseEventService extends AccessibilityService {
     @Override
     protected boolean onKeyEvent(KeyEvent event) {
         super.onKeyEvent(event);
-        keyEventHandler.handleKeyEvent(event);
 
         Intent intent = new Intent(KeyDetection.ACTION_KEY_EVENT);
         intent.putExtra(KeyDetection.EXTRA_KEY_EVENT, event);
@@ -59,6 +57,11 @@ public class MouseEventService extends AccessibilityService {
         if (AccessibilityUtils.isAnotherServiceInstalled(this) &&
                 event.getKeyCode() == KeyEvent.KEYCODE_HOME) return true;
         if (AccessibilityUtils.isOverlayDisabled(this)) return false;
+        if (mEngine == null) {
+            // Engine was torn down (or never built). Pass the event through rather than
+            // crashing, so the remote keeps working.
+            return false;
+        }
         return mEngine.perform(event);
     }
 
@@ -71,7 +74,6 @@ public class MouseEventService extends AccessibilityService {
         Log.i(TAG_NAME, "Starting service initialization sequence. App version " + BuildConfig.VERSION_NAME);
         selfReference = this;
         appPreferences = new AppPreferences(this); // Initialize AppPreferences here
-        keyEventHandler = new KeyEventHandler(this);
         broadcastManager = LocalBroadcastManager.getInstance(this);
 
         if (mEngine != null) {
@@ -81,7 +83,8 @@ public class MouseEventService extends AccessibilityService {
     }
 
     private void init() {
-        OverlayView mOverlayView = new OverlayView(this);
+        teardownEngine();
+        mOverlayView = new OverlayView(this);
         MouseCursorView mMouseCursorView = new MouseCursorView(this, appPreferences);
         AccessibilityServiceInfo asi = this.getServiceInfo();
         if (asi != null) {
@@ -113,9 +116,21 @@ public class MouseEventService extends AccessibilityService {
         }
     }
 
+    private void teardownEngine() {
+        if (mEngine != null) {
+            mEngine.destroy();
+            mEngine = null;
+        }
+        if (mOverlayView != null) {
+            mOverlayView.removeFromWindow();
+            mOverlayView = null;
+        }
+    }
 
     @Override
     public boolean onUnbind(Intent intent) {
+        Log.i(TAG_NAME, "Service unbound. Tearing down engine and overlay.");
+        teardownEngine();
         selfReference = null;
         return super.onUnbind(intent);
     }

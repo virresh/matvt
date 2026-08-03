@@ -25,6 +25,7 @@ import java.security.NoSuchAlgorithmException;
 import java.util.stream.Collectors;
 
 import io.github.virresh.matvt.helper.AdbKeyManager;
+import io.github.virresh.matvt.helper.AdbPortResolver;
 import io.github.virresh.matvt.helper.AppPreferences;
 import io.github.virresh.matvt.view.MouseCursorView;
 import io.github.virresh.matvt.view.OverlayView;
@@ -36,6 +37,8 @@ public class ShellInputDispatchMouseEngine extends BaseEngine {
     private HandlerThread adbThread;
 
     private AdbCrypto adbCrypto;
+    private AdbPortResolver adbPortResolver;
+    private volatile int adbPort = AdbPortResolver.DEFAULT_PORT;
 
     private static final String TAG_NAME = "MATVT_ADB_ENGINE";
 
@@ -51,7 +54,7 @@ public class ShellInputDispatchMouseEngine extends BaseEngine {
                     AdbConnection adbConnection = null;
                     AdbStream stream = null;
                     try {
-                        Socket socket = new Socket("localhost", 5555);
+                        Socket socket = new Socket("localhost", adbPort);
                         adbConnection = AdbConnection.create(socket, adbCrypto);
                         adbConnection.connect();
                         stream = adbConnection.open("shell:input " + command);
@@ -114,6 +117,11 @@ public class ShellInputDispatchMouseEngine extends BaseEngine {
                 adbThread.start();
                 adbHandler = new Handler(adbThread.getLooper());
                 mainHandler = new Handler();
+                // Android 11+ "Wireless debugging" binds adbd to a random port instead of
+                // the legacy fixed 5555, and advertises it over mDNS. Discover it here;
+                // adbPort stays at the legacy default until/unless this resolves.
+                adbPortResolver = new AdbPortResolver(s.getApplicationContext());
+                adbPortResolver.startDiscovery(port -> adbPort = port);
             } catch (NoSuchAlgorithmException e) {
                 Log.e(TAG_NAME, "ADB algorithm not available. Regenerate ADB keys.", e);
             }
@@ -152,6 +160,9 @@ public class ShellInputDispatchMouseEngine extends BaseEngine {
     @Override
     public void destroy() {
         super.destroy();
+        if (adbPortResolver != null) {
+            adbPortResolver.stopDiscovery();
+        }
         if (adbThread != null) {
             adbThread.quitSafely();
         }

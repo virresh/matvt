@@ -74,7 +74,13 @@ public class HybridMouseEngine extends BaseEngine {
 
     private void executeShellCommand(String command) {
         try {
-            Runtime.getRuntime().exec(command);
+            Process process = Runtime.getRuntime().exec(command);
+            // We don't care about the command's output or exit status, but the
+            // stdin/stdout/stderr pipes must be closed explicitly, otherwise their
+            // file descriptors stay open until the Process object is GC'd.
+            process.getOutputStream().close();
+            process.getInputStream().close();
+            process.getErrorStream().close();
         } catch (IOException e) {
             Log.e(LOG_TAG, "Failed to execute shell command: " + command, e);
         }

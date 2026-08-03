@@ -11,9 +11,11 @@ import android.widget.RelativeLayout;
 public class OverlayView extends RelativeLayout {
     private static String LOG_TAG = "MATVT Overlay";
 
+    private final WindowManager wm;
+
     public OverlayView(Context context) {
         super(context);
-        WindowManager wm = (WindowManager) context.getSystemService(Context.WINDOW_SERVICE);
+        wm = (WindowManager) context.getSystemService(Context.WINDOW_SERVICE);
         WindowManager.LayoutParams overlayParams = new WindowManager.LayoutParams();
         overlayParams.width = WindowManager.LayoutParams.MATCH_PARENT;
         overlayParams.height = WindowManager.LayoutParams.MATCH_PARENT;
@@ -43,5 +45,13 @@ public class OverlayView extends RelativeLayout {
         v.setVisibility(INVISIBLE);
         this.addView(v);
         Log.i("Overlay View", "W - H : " + this.getWidth() + " " + this.getHeight());
+    }
+
+    /**
+     * Detach this overlay from the WindowManager. Must be called when the owning
+     * engine/service is torn down, otherwise the window leaks on service restart.
+     */
+    public void removeFromWindow() {
+        wm.removeView(this);
     }
 }

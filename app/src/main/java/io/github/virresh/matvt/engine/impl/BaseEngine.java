@@ -5,6 +5,7 @@ import android.content.Context;
 import android.graphics.Point;
 import android.os.CountDownTimer;
 import android.os.Handler;
+import android.os.SystemClock;
 import android.util.Log;
 import android.view.KeyEvent;
 import android.widget.Toast;
@@ -34,9 +35,23 @@ public abstract class BaseEngine implements MouseEmulationEngine {
     protected Handler timerHandler;
 
     protected Runnable previousRunnable;
-    CountDownTimer waitToChange;
 
     CountDownTimer disappearTimer;
+
+    // Boss key press tracking. Starting a timer on ACTION_DOWN and cancelling it on ACTION_UP
+    // is not reliable: some devices report a held key as a rapid stream of discrete down/up
+    // pairs instead of one press with repeats, so every repeat would cancel the timer (and, in
+    // toggle mode, re-cycle the operating mode). We instead follow the press across the whole
+    // event stream and treat a gap shorter than BOSS_KEY_REPEAT_GAP_MS as the key still held.
+    private static final long BOSS_KEY_LONG_PRESS_MS = 800;
+    private static final long BOSS_KEY_REPEAT_GAP_MS = 250;
+    private static final long BOSS_KEY_POLL_MS = 100;
+
+    private boolean bossKeyPressActive;
+    private long bossKeyPressStartedAt;
+    private long bossKeyReleasedAt;
+    private long bossKeyLastEventAt;
+    private boolean bossKeyToggled;
 
     public OperatingMode operatingMode = OperatingMode.DPAD;
 
@@ -176,6 +191,10 @@ public abstract class BaseEngine implements MouseEmulationEngine {
         scrollSpeed = appPreferences.getScrollSpeed();
         isBossKeyDisabled = appPreferences.isBossKeyDisabled();
         isBossKeySetToToggle = appPreferences.isBossKeySetToToggle();
+        // Deliberately the raw stored value, not getEffectiveBossKeyValue(). Existing users
+        // can hold a custom boss key with CB_OVERRIDE_STAT still false, because the old save
+        // path evaluated the flag against the previous value; gating on isOverriding() would
+        // silently reset their boss key to mute on upgrade.
         bossKey = appPreferences.getBossKeyValue();
         confirmKey = appPreferences.getConfirmKeyValue();
         boolean isBordered = appPreferences.getMouseBordered();
@@ -193,6 +212,12 @@ public abstract class BaseEngine implements MouseEmulationEngine {
 
     @Override
     public void destroy() {
+        if (disappearTimer != null) {
+            disappearTimer.cancel();
+        }
+        if (timerHandler != null) {
+            timerHandler.removeCallbacksAndMessages(null);
+        }
         this.mService = null;
     }
 
@@ -201,7 +226,24 @@ public abstract class BaseEngine implements MouseEmulationEngine {
             return false;
         }
 
+        long eventAt = keyEvent.getEventTime();
+        // A gap this short means the key was never really let go, just re-reported.
+        boolean samePress = bossKeyPressActive && eventAt - bossKeyLastEventAt <= BOSS_KEY_REPEAT_GAP_MS;
+        bossKeyLastEventAt = eventAt;
+
         if (keyEvent.getAction() == KeyEvent.ACTION_DOWN) {
+            if (samePress) {
+                // Still the same hold; the watcher is already running.
+                bossKeyReleasedAt = 0;
+                return true;
+            }
+            bossKeyPressActive = true;
+            bossKeyPressStartedAt = eventAt;
+            bossKeyReleasedAt = 0;
+            bossKeyToggled = false;
+            Log.i(LOG_TAG, "bossKey fresh press at " + eventAt + ", timerHandler="
+                    + (timerHandler == null ? "NULL" : "ok"));
+
             if (isBossKeySetToToggle) {
                 // 3-way toggle: DPAD -> MOUSE -> SCROLL -> DPAD
                 switch (operatingMode) {
@@ -217,15 +259,17 @@ public abstract class BaseEngine implements MouseEmulationEngine {
                 }
             } else {
                 // Long-press to toggle between DPAD and MOUSE/SCROLL
-                waitToChange();
                 if (operatingMode != OperatingMode.DPAD) {
                     setOperatingMode(operatingMode == OperatingMode.MOUSE ? OperatingMode.SCROLL : OperatingMode.MOUSE);
                 }
             }
+            scheduleBossKeyWatch(BOSS_KEY_LONG_PRESS_MS);
             return true; // Consume the event
         } else if (keyEvent.getAction() == KeyEvent.ACTION_UP) {
-            if (!isBossKeySetToToggle && waitToChange != null) {
-                waitToChange.cancel();
+            // Do not decide anything yet: on devices that re-report a held key, another DOWN
+            // may arrive within the gap. bossKeyWatch settles it once the gap has elapsed.
+            bossKeyReleasedAt = eventAt;
+            if (!isBossKeySetToToggle) {
                 return operatingMode != OperatingMode.DPAD;
             }
         }
@@ -286,6 +330,7 @@ public abstract class BaseEngine implements MouseEmulationEngine {
     }
 
     public void setOperatingMode(OperatingMode newMode) {
+        Log.i(LOG_TAG, "setOperatingMode " + operatingMode + " -> " + newMode);
         if (operatingMode == newMode) return;
 
         operatingMode = newMode;
@@ -313,18 +358,48 @@ public abstract class BaseEngine implements MouseEmulationEngine {
         }
     }
 
-    /**
-     * Simple count down timer for checking keypress duration
-     */
-    private void waitToChange() {
-        waitToChange = new CountDownTimer(800, 800) {
-            @Override
-            public void onTick(long l) { }
-            @Override
-            public void onFinish() {
-                setOperatingMode(operatingMode == OperatingMode.DPAD ? OperatingMode.MOUSE : OperatingMode.DPAD);
-            }
-        };
-        waitToChange.start();
+    private void scheduleBossKeyWatch(long delayMs) {
+        if (timerHandler == null) {
+            return;
+        }
+        timerHandler.removeCallbacks(bossKeyWatch);
+        timerHandler.postDelayed(bossKeyWatch, delayMs);
     }
+
+    /**
+     * Decides, once the picture is unambiguous, whether the boss key was held long enough to
+     * toggle. Runs only while a boss key press is in flight.
+     */
+    private final Runnable bossKeyWatch = new Runnable() {
+        @Override
+        public void run() {
+            if (!bossKeyPressActive) {
+                Log.i(LOG_TAG, "bossKeyWatch: press not active, stopping");
+                return;
+            }
+            long now = SystemClock.uptimeMillis();
+            Log.i(LOG_TAG, "bossKeyWatch: now=" + now + " startedAt=" + bossKeyPressStartedAt
+                    + " held=" + (now - bossKeyPressStartedAt) + " releasedAt=" + bossKeyReleasedAt
+                    + " toggled=" + bossKeyToggled);
+
+            if (bossKeyReleasedAt != 0) {
+                if (now - bossKeyReleasedAt < BOSS_KEY_REPEAT_GAP_MS) {
+                    // Released, but a repeat could still follow. Wait it out before deciding.
+                    scheduleBossKeyWatch(BOSS_KEY_POLL_MS);
+                    return;
+                }
+                // Genuinely released. A press that ended before the threshold must not toggle.
+                bossKeyPressActive = false;
+                return;
+            }
+
+            if (!bossKeyToggled && !isBossKeySetToToggle
+                    && now - bossKeyPressStartedAt >= BOSS_KEY_LONG_PRESS_MS) {
+                bossKeyToggled = true;
+                setOperatingMode(operatingMode == OperatingMode.DPAD
+                        ? OperatingMode.MOUSE : OperatingMode.DPAD);
+            }
+            scheduleBossKeyWatch(BOSS_KEY_POLL_MS);
+        }
+    };
 }

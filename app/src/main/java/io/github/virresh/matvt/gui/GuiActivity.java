@@ -99,7 +99,7 @@ public class GuiActivity extends AppCompatActivity {
                 dat = dat.replaceAll("[^0-9]", "");
                 int keyValue; if (dat.isEmpty()) keyValue = KeyEvent.KEYCODE_VOLUME_MUTE;
                 else keyValue = Integer.parseInt(dat);
-                appPreferences.setOverrideStatus(appPreferences.getBossKeyValue() != 164);
+                appPreferences.setOverrideStatus(keyValue != KeyEvent.KEYCODE_VOLUME_MUTE);
                 appPreferences.setBossKeyValue(keyValue);
                 Toast.makeText(GuiActivity.this, "New Boss key is : "+keyValue, Toast.LENGTH_SHORT).show();
                 updateFromPreferences();
@@ -332,6 +332,9 @@ public class GuiActivity extends AppCompatActivity {
 
     private void checkServiceStatus() {
         //checking for changed every 2 sec
+        if (repopulate != null) {
+            repopulate.cancel();
+        }
         repopulate = new CountDownTimer(2000, 2000) {
             @Override
             public void onTick(long l) { }
@@ -342,6 +345,14 @@ public class GuiActivity extends AppCompatActivity {
             }
         };
         repopulate.start();
+    }
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+        if (repopulate != null) {
+            repopulate.cancel();
+        }
     }
 
     private void updateFromPreferences() {
