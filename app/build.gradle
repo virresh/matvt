@@ -26,6 +26,13 @@ android {
         sourceCompatibility JavaVersion.VERSION_11
         targetCompatibility JavaVersion.VERSION_11
     }
+    testOptions {
+        unitTests {
+            // Robolectric needs the merged resources and manifest to inflate views and
+            // read R.drawable references from MouseCursorView / IconStyleSpinnerAdapter.
+            includeAndroidResources = true
+        }
+    }
     namespace 'io.github.virresh.matvt'
 }
 
@@ -39,6 +46,8 @@ dependencies {
 
     testImplementation 'junit:junit:4.13.2'
     testImplementation 'org.mockito:mockito-core:3.12.4'
+    testImplementation 'org.robolectric:robolectric:4.10.3'
+    testImplementation 'androidx.test:core:1.4.0'
     androidTestImplementation 'androidx.test.ext:junit:1.1.3'
     androidTestImplementation 'androidx.test.espresso:espresso-core:3.4.0'
 }

@@ -5,6 +5,8 @@ import android.net.nsd.NsdManager;
 import android.net.nsd.NsdServiceInfo;
 import android.util.Log;
 
+import androidx.annotation.VisibleForTesting;
+
 /**
  * Since Android 11, "Wireless debugging" no longer binds adbd to the fixed
  * legacy port 5555. Instead it picks a port at random and advertises it via
@@ -29,6 +31,11 @@ public class AdbPortResolver {
 
     public AdbPortResolver(Context context) {
         nsdManager = (NsdManager) context.getApplicationContext().getSystemService(Context.NSD_SERVICE);
+    }
+
+    @VisibleForTesting
+    AdbPortResolver(NsdManager nsdManager) {
+        this.nsdManager = nsdManager;
     }
 
     public void startDiscovery(final PortListener listener) {

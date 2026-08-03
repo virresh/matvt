@@ -15,7 +15,8 @@ import io.github.virresh.matvt.view.OverlayView;
 public class HybridMouseEngine extends BaseEngine {
 
     private static final String LOG_TAG = "HybridMouseEngine";
-    private CountDownTimer swipeGestureCoolDown;
+    // Package-private, like BaseEngine.disappearTimer, so tests can settle the cooldown.
+    CountDownTimer swipeGestureCoolDown;
     private boolean isQueueEmpty = true;
 
     public HybridMouseEngine(AppPreferences appPreferences, OverlayView ov, MouseCursorView mCursorView) {
@@ -72,7 +73,8 @@ public class HybridMouseEngine extends BaseEngine {
         executeShellCommand("input swipe " + x1 + " " + y1 + " " + x2 + " " + y2 + " " + duration);
     }
 
-    private void executeShellCommand(String command) {
+    /** Visible for testing: overridden to capture the emitted command instead of running it. */
+    protected void executeShellCommand(String command) {
         try {
             Process process = Runtime.getRuntime().exec(command);
             // We don't care about the command's output or exit status, but the
