@@ -48,17 +48,25 @@ public class MouseEventService extends AccessibilityService {
     protected boolean onKeyEvent(KeyEvent event) {
         super.onKeyEvent(event);
 
-        Intent intent = new Intent(KeyDetection.ACTION_KEY_EVENT);
-        intent.putExtra(KeyDetection.EXTRA_KEY_EVENT, event);
-        intent.putExtra(KeyDetection.EXTRA_KEY_ACTION, event.getAction());
-        broadcastManager.sendBroadcast(intent);
+        if (broadcastManager != null) {
+            Intent intent = new Intent(KeyDetection.ACTION_KEY_EVENT);
+            intent.putExtra(KeyDetection.EXTRA_KEY_EVENT, event);
+            intent.putExtra(KeyDetection.EXTRA_KEY_ACTION, event.getAction());
+            broadcastManager.sendBroadcast(intent);
+        }
 
         Log.i(TAG_NAME, "MATVT Received Key => " + event.getKeyCode() + ", Action => " + event.getAction() + ", Repetition value => " + event.getRepeatCount() + ", Scan code => " + event.getScanCode());
         if (AccessibilityUtils.isAnotherServiceInstalled(this) &&
                 event.getKeyCode() == KeyEvent.KEYCODE_HOME) return true;
         if (AccessibilityUtils.isOverlayDisabled(this)) return false;
         if (mEngine == null) {
-            // Engine was torn down (or never built). Pass the event through rather than
+            // The overlay permission is granted now but was not when the service connected, so
+            // init() never ran and there is nothing to hand this event to. Build the engine
+            // here instead of staying dead until accessibility is switched off and on again.
+            safeInit();
+        }
+        if (mEngine == null) {
+            // Engine was torn down (or could not be built). Pass the event through rather than
             // crashing, so the remote keeps working.
             return false;
         }
@@ -79,7 +87,26 @@ public class MouseEventService extends AccessibilityService {
         if (mEngine != null) {
             mEngine.updateFromPreferences();
         }
-        if (Settings.canDrawOverlays(this)) init();
+        if (Settings.canDrawOverlays(this)) safeInit();
+    }
+
+    /**
+     * Build the engine without letting a failure take the service down with it. An exception
+     * escaping onServiceConnected (a refused overlay window, say) gets the whole accessibility
+     * service disabled by the system, which the user sees as the toggle switching itself back
+     * off. Better to stay connected with no mouse: key detection and the GUI still work.
+     */
+    private void safeInit() {
+        if (appPreferences == null) {
+            // Not connected yet, so there is nothing to read the engine choice from.
+            return;
+        }
+        try {
+            init();
+        } catch (Exception failedToStart) {
+            Log.e(TAG_NAME, "Engine initialization failed, continuing without a mouse", failedToStart);
+            teardownEngine();
+        }
     }
 
     private void init() {

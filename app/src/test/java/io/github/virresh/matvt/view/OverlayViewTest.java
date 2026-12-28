@@ -4,8 +4,12 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.mock;
 
 import android.content.Context;
+import android.content.ContextWrapper;
 import android.view.View;
 import android.view.WindowManager;
 import android.widget.RelativeLayout;
@@ -51,6 +55,29 @@ public class OverlayViewTest {
 
         assertFalse("a stale overlay outlives its service and leaks the window",
                 attachedViews().contains(overlay));
+    }
+
+    @Test
+    public void removeFromWindowSurvivesAnOverlayTheSystemAlreadyTookDown() {
+        // Accessibility overlays belong to the service token, so the system removes them when
+        // accessibility is switched off. Teardown afterwards must not throw: an exception here
+        // kills the service and Android disables it, which is the bug teardown exists to avoid.
+        WindowManager throwingWm = mock(WindowManager.class);
+        doThrow(new IllegalArgumentException("View not attached to window manager"))
+                .when(throwingWm).removeView(any(View.class));
+        OverlayView overlay = new OverlayView(contextWithWindowManager(throwingWm));
+
+        overlay.removeFromWindow();
+    }
+
+    @Test
+    public void removeFromWindowTwiceIsSafe() {
+        OverlayView overlay = new OverlayView(context);
+
+        overlay.removeFromWindow();
+        overlay.removeFromWindow();
+
+        assertFalse(attachedViews().contains(overlay));
     }
 
     @Test
@@ -112,6 +139,16 @@ public class OverlayViewTest {
         RelativeLayout.LayoutParams params = (RelativeLayout.LayoutParams) child.getLayoutParams();
         assertEquals(RelativeLayout.LayoutParams.MATCH_PARENT, params.width);
         assertEquals(RelativeLayout.LayoutParams.MATCH_PARENT, params.height);
+    }
+
+    private Context contextWithWindowManager(WindowManager wm) {
+        return new ContextWrapper(context) {
+            @Override
+            public Object getSystemService(String name) {
+                if (Context.WINDOW_SERVICE.equals(name)) return wm;
+                return super.getSystemService(name);
+            }
+        };
     }
 
     private List<View> attachedViews() {

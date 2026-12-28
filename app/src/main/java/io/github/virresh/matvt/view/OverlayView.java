@@ -52,6 +52,14 @@ public class OverlayView extends RelativeLayout {
      * engine/service is torn down, otherwise the window leaks on service restart.
      */
     public void removeFromWindow() {
-        wm.removeView(this);
+        try {
+            wm.removeView(this);
+        } catch (IllegalArgumentException alreadyGone) {
+            // An accessibility overlay belongs to the service token, so the system takes it
+            // down by itself when accessibility is switched off. Teardown then races that and
+            // finds nothing to remove. Throwing here would kill the service and make Android
+            // disable it, which is exactly what teardown is supposed to prevent.
+            Log.i(LOG_TAG, "Overlay was already detached: " + alreadyGone.getMessage());
+        }
     }
 }

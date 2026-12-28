@@ -207,6 +207,54 @@ public class MouseEventServiceTest {
     }
 
     @Test
+    public void theEngineIsBuiltWhenTheOverlayPermissionArrivesLate() {
+        // Enabling accessibility before granting "draw over other apps" is the order the setup
+        // screen actually leads to. onServiceConnected skipped init(), and nothing reconnects
+        // the service when the permission is granted, so the mouse has to come up on its own.
+        ShadowSettings.setCanDrawOverlays(false);
+        service.onServiceConnected();
+        assertNull(engine());
+
+        ShadowSettings.setCanDrawOverlays(true);
+        service.onKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_UP));
+
+        assertNotNull("the mouse must not stay dead until accessibility is toggled", engine());
+        assertEquals(1, attachedOverlays().size());
+    }
+
+    @Test
+    public void theKeyThatBuiltTheEngineIsHandledByIt() {
+        ShadowSettings.setCanDrawOverlays(false);
+        service.onServiceConnected();
+        ShadowSettings.setCanDrawOverlays(true);
+
+        assertTrue("the event that triggered the build is still worth handling",
+                service.onKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_INFO)));
+    }
+
+    @Test
+    public void lateInitialisationHappensOnceNotOnEveryKey() {
+        ShadowSettings.setCanDrawOverlays(false);
+        service.onServiceConnected();
+        ShadowSettings.setCanDrawOverlays(true);
+
+        service.onKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_UP));
+        service.onKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_DOWN));
+        service.onKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_LEFT));
+
+        assertEquals("an engine already built must not be rebuilt per keypress",
+                1, attachedOverlays().size());
+    }
+
+    @Test
+    public void keyEventsBeforeTheServiceConnectsDoNotBuildAnEngine() {
+        // onKeyEvent cannot really arrive first, but init() reads preferences that only exist
+        // after onServiceConnected, so the late-init path has to check before it runs.
+        assertFalse(service.onKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_UP)));
+        assertNull(engine());
+    }
+
+    @Test
     public void keyEventsPassThroughAfterUnbinding() {
         service.onServiceConnected();
         service.onUnbind(new Intent());
