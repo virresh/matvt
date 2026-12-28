@@ -97,6 +97,15 @@ public class MouseEventServiceTest {
     }
 
     @Test
+    public void theShizukuEngineIsBuiltWhenSelected() {
+        appPreferences.setEngineType("shizuku");
+
+        service.onServiceConnected();
+
+        assertTrue(engine() instanceof io.github.virresh.matvt.engine.impl.ShizukuMouseEngine);
+    }
+
+    @Test
     public void anUnknownEngineTypeFallsBackToGestures() {
         appPreferences.setEngineType("something-from-the-future");
 

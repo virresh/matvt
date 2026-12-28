@@ -13,6 +13,7 @@ import io.github.virresh.matvt.engine.impl.GestureDispatchMouseEngine;
 import io.github.virresh.matvt.engine.impl.HybridMouseEngine;
 import io.github.virresh.matvt.engine.impl.MouseEmulationEngine;
 import io.github.virresh.matvt.engine.impl.ShellInputDispatchMouseEngine;
+import io.github.virresh.matvt.engine.impl.ShizukuMouseEngine;
 import io.github.virresh.matvt.helper.AppPreferences;
 import io.github.virresh.matvt.view.MouseCursorView;
 import io.github.virresh.matvt.view.OverlayView;
@@ -35,6 +36,7 @@ public class MouseEngineRegistry {
     public static final String ENGINE_GESTURE = "gesture";
     public static final String ENGINE_SHELL = "shell";
     public static final String ENGINE_HYBRID = "hybrid";
+    public static final String ENGINE_SHIZUKU = "shizuku";
     public static final String DEFAULT_ENGINE_ID = ENGINE_GESTURE;
 
     @FunctionalInterface
@@ -124,6 +126,12 @@ public class MouseEngineRegistry {
                 "Hybrid (Gesture + ADB)",
                 "Uses Gesture API clicks with ADB fallback and rate-limited ADB scrolling",
                 HybridMouseEngine::new
+        ));
+        registry.register(new EngineDescriptor(
+                ENGINE_SHIZUKU,
+                "Shizuku (Android 11+)",
+                "Uses Shizuku UserService for privileged input with automatic Gesture fallback",
+                ShizukuMouseEngine::new
         ));
         return registry;
     }

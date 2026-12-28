@@ -19,3 +19,8 @@
 # If you keep the line number information, uncomment this to
 # hide the original source file name.
 #-renamesourcefileattribute SourceFile
+
+# Keep Shizuku UserService entry point instantiated by Shizuku server via reflection
+-keep class io.github.virresh.matvt.engine.shizuku.ShizukuInputUserService {
+    public <init>();
+}

@@ -127,6 +127,10 @@ public class GuiActivity extends AppCompatActivity {
                         (MouseEngineRegistry.EngineDescriptor) adapterView.getItemAtPosition(pos);
                 if (descriptor != null && !descriptor.getId().equals(appPreferences.getEngineType())) {
                     appPreferences.setEngineType(descriptor.getId());
+                    if (MouseEngineRegistry.ENGINE_SHIZUKU.equals(descriptor.getId())) {
+                        io.github.virresh.matvt.engine.shizuku.ShizukuUserServiceClient
+                                .ensurePermissionIfAvailable();
+                    }
                     updateFromPreferences();
                 }
             }

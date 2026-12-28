@@ -274,7 +274,8 @@ public class GuiActivityTest {
     public void theEngineSpinnerOffersEveryEngine() {
         launch();
 
-        assertEquals(3, activity.sp_engine_type.getAdapter().getCount());
+        assertEquals(io.github.virresh.matvt.engine.MouseEngineRegistry.getDefault().getDescriptors().size(),
+                activity.sp_engine_type.getAdapter().getCount());
     }
 
     @Test

@@ -17,6 +17,7 @@ android {
 
     buildFeatures {
         buildConfig true
+        aidl true
     }
 
     buildTypes {
@@ -45,6 +46,8 @@ dependencies {
     implementation 'com.tananaev:adblib:1.3'
     implementation 'com.google.code.gson:gson:2.8.9'
     implementation 'androidx.localbroadcastmanager:localbroadcastmanager:1.1.0'
+    implementation 'dev.rikka.shizuku:api:13.1.5'
+    implementation 'dev.rikka.shizuku:provider:13.1.5'
 
     testImplementation 'junit:junit:4.13.2'
     testImplementation 'org.mockito:mockito-core:5.14.2'
