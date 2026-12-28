@@ -81,6 +81,12 @@ public class KeyDetection extends AppCompatActivity {
         super.onPause();
     }
 
+    @Override
+    protected void onDestroy() {
+        detectionActive = false;
+        super.onDestroy();
+    }
+
     private void showChangeBossKeyDialog(int keyCode) {
         if (isFinishing() || isDestroyed()) {
             keyEventHandler.cancelPendingConfirmation();

@@ -23,31 +23,46 @@ import java.security.NoSuchAlgorithmException;
 import java.util.stream.Collectors;
 
 import io.github.virresh.matvt.helper.AdbKeyManager;
+import io.github.virresh.matvt.helper.AdbPortResolver;
 
 /**
  * {@link AdbCommandExecutor} that dispatches {@code shell:input ...} commands to the local
- * ADB daemon on {@code localhost:5555} using {@code adblib}.
+ * ADB daemon using {@code adblib}.
+ *
+ * <p>On Android 11+, "Wireless debugging" binds {@code adbd} to a dynamic port advertised via
+ * mDNS/NSD. {@link AdbPortResolver} discovers that port automatically while falling back to
+ * {@link AdbPortResolver#DEFAULT_PORT} (5555) on older devices.
  */
 public class LocalAdbCommandExecutor implements AdbCommandExecutor {
     private static final String LOG_TAG = "MATVT_ADB_EXECUTOR";
     private static final String DEFAULT_HOST = "localhost";
-    private static final int DEFAULT_PORT = 5555;
 
     private final String host;
-    private final int port;
+    private final boolean enablePortDiscovery;
+    private volatile int port;
 
     private HandlerThread adbThread;
     private Handler adbHandler;
     private AdbCrypto adbCrypto;
+    private AdbPortResolver adbPortResolver;
     private volatile boolean initialized = false;
 
     public LocalAdbCommandExecutor() {
-        this(DEFAULT_HOST, DEFAULT_PORT);
+        this(DEFAULT_HOST, AdbPortResolver.DEFAULT_PORT, true);
     }
 
     public LocalAdbCommandExecutor(@NonNull String host, int port) {
+        this(host, port, false);
+    }
+
+    private LocalAdbCommandExecutor(@NonNull String host, int port, boolean enablePortDiscovery) {
         this.host = host;
         this.port = port;
+        this.enablePortDiscovery = enablePortDiscovery;
+    }
+
+    public int getPort() {
+        return port;
     }
 
     @Override
@@ -71,6 +86,10 @@ public class LocalAdbCommandExecutor implements AdbCommandExecutor {
             adbThread = new HandlerThread("LocalAdbThread");
             adbThread.start();
             adbHandler = new Handler(adbThread.getLooper());
+            if (enablePortDiscovery) {
+                adbPortResolver = new AdbPortResolver(appContext);
+                adbPortResolver.startDiscovery(resolvedPort -> this.port = resolvedPort);
+            }
             initialized = true;
             return true;
         } catch (NoSuchAlgorithmException e) {
@@ -122,7 +141,7 @@ public class LocalAdbCommandExecutor implements AdbCommandExecutor {
             }
             Log.i(LOG_TAG, "Sent ADB command successfully: " + inputSubCommand);
         } catch (IOException e) {
-            Log.e(LOG_TAG, "Could not communicate over ADB socket: " + inputSubCommand, e);
+            Log.e(LOG_TAG, "Could not communicate over ADB socket (port " + port + "): " + inputSubCommand, e);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             Log.e(LOG_TAG, "ADB connection interrupted: " + inputSubCommand, e);
@@ -168,6 +187,10 @@ public class LocalAdbCommandExecutor implements AdbCommandExecutor {
     @Override
     public void destroy() {
         initialized = false;
+        if (adbPortResolver != null) {
+            adbPortResolver.stopDiscovery();
+            adbPortResolver = null;
+        }
         if (adbHandler != null) {
             adbHandler.removeCallbacksAndMessages(null);
             adbHandler = null;

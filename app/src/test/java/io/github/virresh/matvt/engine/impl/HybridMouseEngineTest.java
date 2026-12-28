@@ -54,7 +54,7 @@ public class HybridMouseEngineTest {
         when(mockPreferences.getScrollSpeed()).thenReturn(4);
         when(mockPreferences.isBossKeyDisabled()).thenReturn(false);
         when(mockPreferences.isBossKeySetToToggle()).thenReturn(true);
-        when(mockPreferences.getEffectiveBossKeyValue()).thenReturn(KeyEvent.KEYCODE_VOLUME_MUTE);
+        when(mockPreferences.getBossKeyValue()).thenReturn(KeyEvent.KEYCODE_VOLUME_MUTE);
         when(mockPreferences.getConfirmKeyValue()).thenReturn(KeyEvent.KEYCODE_DPAD_CENTER);
         when(mockPreferences.getMouseBordered()).thenReturn(false);
         when(mockPreferences.isHideToastOptionEnabled()).thenReturn(false);

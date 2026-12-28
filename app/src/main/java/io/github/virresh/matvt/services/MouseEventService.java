@@ -31,6 +31,7 @@ public class MouseEventService extends AccessibilityService {
     private String currentEngineId;
     private AppPreferences appPreferences;
     private LocalBroadcastManager broadcastManager;
+    private boolean serviceConnected = false;
 
     public static MouseEventService getInstance() {
         // This is heavily tied to IBinder lifecycle, but cleanup and management is manual because
@@ -73,9 +74,17 @@ public class MouseEventService extends AccessibilityService {
             return false;
         }
         if (mEngine == null) {
-            initEngine();
+            // The overlay permission is granted now but was not when the service connected, so
+            // init never ran. Build the engine lazily instead of staying dead until accessibility
+            // is toggled off and back on.
+            safeInitEngine();
         }
-        return mEngine != null && mEngine.perform(event);
+        if (mEngine == null) {
+            // Engine was torn down (or could not be built). Pass the event through rather than
+            // crashing, so the remote keeps working.
+            return false;
+        }
+        return mEngine.perform(event);
     }
 
     @Override
@@ -86,24 +95,40 @@ public class MouseEventService extends AccessibilityService {
         super.onServiceConnected();
         Log.i(TAG_NAME, "Starting service initialization sequence. App version " + BuildConfig.VERSION_NAME);
         selfReference = this;
+        serviceConnected = true;
         appPreferences = new AppPreferences(this);
         broadcastManager = LocalBroadcastManager.getInstance(this);
 
         if (Settings.canDrawOverlays(this)) {
+            safeInitEngine();
+        }
+    }
+
+    /**
+     * Builds the engine without letting a failure take the service down with it. An exception
+     * escaping {@link #onServiceConnected()} (such as a refused overlay window) causes Android
+     * to disable the entire accessibility service. Better to stay connected without a mouse so
+     * key detection and the GUI keep working.
+     */
+    private void safeInitEngine() {
+        if (!serviceConnected || appPreferences == null) {
+            // Service is not connected (either pre-connect or already unbound).
+            return;
+        }
+        try {
             initEngine();
+        } catch (Exception failedToStart) {
+            Log.e(TAG_NAME, "Engine initialization failed, continuing without a mouse", failedToStart);
+            teardownAll();
         }
     }
 
     private void initEngine() {
-        if (appPreferences == null) {
-            appPreferences = new AppPreferences(this);
-        }
+        teardownEngineOnly();
         if (mOverlayView == null) {
             mOverlayView = new OverlayView(this);
         }
-        if (mMouseCursorView == null) {
-            mMouseCursorView = new MouseCursorView(this, appPreferences);
-        }
+        mMouseCursorView = new MouseCursorView(this, appPreferences);
 
         AccessibilityServiceInfo asi = this.getServiceInfo();
         if (asi != null) {
@@ -122,13 +147,13 @@ public class MouseEventService extends AccessibilityService {
 
     public void updatePreferences() {
         if (appPreferences == null) {
-            appPreferences = new AppPreferences(this);
+            return;
         }
         if (AccessibilityUtils.isOverlayDisabled(this)) {
             return;
         }
         if (mEngine == null) {
-            initEngine();
+            safeInitEngine();
             return;
         }
 
@@ -138,8 +163,7 @@ public class MouseEventService extends AccessibilityService {
 
         if (!requestedEngineId.equals(currentEngineId)) {
             Log.i(TAG_NAME, "Switching mouse engine from " + currentEngineId + " to " + requestedEngineId);
-            teardownEngineOnly();
-            initEngine();
+            safeInitEngine();
         } else {
             mEngine.updateFromPreferences();
         }
@@ -167,6 +191,8 @@ public class MouseEventService extends AccessibilityService {
 
     @Override
     public boolean onUnbind(Intent intent) {
+        Log.i(TAG_NAME, "Service unbound. Tearing down engine and overlay.");
+        serviceConnected = false;
         teardownAll();
         selfReference = null;
         return super.onUnbind(intent);
@@ -174,6 +200,7 @@ public class MouseEventService extends AccessibilityService {
 
     @Override
     public void onDestroy() {
+        serviceConnected = false;
         teardownAll();
         selfReference = null;
         super.onDestroy();

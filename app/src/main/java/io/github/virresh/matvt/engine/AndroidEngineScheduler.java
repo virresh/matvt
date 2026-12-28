@@ -2,11 +2,13 @@ package io.github.virresh.matvt.engine;
 
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 
 import androidx.annotation.NonNull;
 
 /**
- * Default {@link EngineScheduler} backed by the Android main-thread {@link Handler}.
+ * Default {@link EngineScheduler} backed by the Android main-thread {@link Handler}
+ * and {@link SystemClock#uptimeMillis()}.
  */
 public class AndroidEngineScheduler implements EngineScheduler {
     private final Handler handler;
@@ -17,6 +19,11 @@ public class AndroidEngineScheduler implements EngineScheduler {
 
     public AndroidEngineScheduler(@NonNull Handler handler) {
         this.handler = handler;
+    }
+
+    @Override
+    public long nowMs() {
+        return SystemClock.uptimeMillis();
     }
 
     @NonNull

@@ -1,0 +1,396 @@
+package io.github.virresh.matvt.gui;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotSame;
+import static org.junit.Assert.assertTrue;
+import static org.robolectric.Shadows.shadowOf;
+
+import android.content.Intent;
+import android.os.CountDownTimer;
+import android.view.KeyEvent;
+import android.widget.SeekBar;
+
+import androidx.test.core.app.ApplicationProvider;
+
+import org.junit.Before;
+import org.junit.Test;
+import org.junit.runner.RunWith;
+import org.robolectric.Robolectric;
+import org.robolectric.RobolectricTestRunner;
+import org.robolectric.android.controller.ActivityController;
+import org.robolectric.shadow.api.Shadow;
+import org.robolectric.shadows.ShadowCountDownTimer;
+
+import io.github.virresh.matvt.helper.AppPreferences;
+import io.github.virresh.matvt.helper.KeyDetection;
+
+/**
+ * The settings screen. Every control writes straight to {@link AppPreferences}, so the tests
+ * drive the widgets and read the stored values back.
+ */
+@RunWith(RobolectricTestRunner.class)
+public class GuiActivityTest {
+
+    private AppPreferences appPreferences;
+    private ActivityController<GuiActivity> controller;
+    private GuiActivity activity;
+
+    @Before
+    public void setUp() {
+        appPreferences = new AppPreferences(ApplicationProvider.getApplicationContext());
+    }
+
+    private void launch() {
+        controller = Robolectric.buildActivity(GuiActivity.class).setup();
+        activity = controller.get();
+    }
+
+    // ------------------------------------------------------------ saving the boss key
+
+    @Test
+    public void savingACustomBossKeyTurnsTheOverrideOn() {
+        // The flag has to be derived from the value just typed. Deriving it from the stored
+        // value instead left a fresh install (stored = mute) with the override off, so the
+        // custom key was ignored by getEffectiveBossKeyValue.
+        launch();
+
+        activity.et_boss_override.setText(String.valueOf(KeyEvent.KEYCODE_PROG_RED));
+        activity.bt_saveBossKeyValue.performClick();
+
+        assertEquals(KeyEvent.KEYCODE_PROG_RED, appPreferences.getBossKeyValue());
+        assertTrue(appPreferences.isOverriding());
+        assertEquals(KeyEvent.KEYCODE_PROG_RED, appPreferences.getEffectiveBossKeyValue());
+    }
+
+    @Test
+    public void savingTheMuteKeyTurnsTheOverrideBackOff() {
+        appPreferences.setBossKeyValue(KeyEvent.KEYCODE_PROG_RED);
+        appPreferences.setOverrideStatus(true);
+        launch();
+
+        activity.et_boss_override.setText(String.valueOf(KeyEvent.KEYCODE_VOLUME_MUTE));
+        activity.bt_saveBossKeyValue.performClick();
+
+        assertEquals(KeyEvent.KEYCODE_VOLUME_MUTE, appPreferences.getBossKeyValue());
+        assertFalse("mute is the default, not an override", appPreferences.isOverriding());
+    }
+
+    @Test
+    public void anEmptyBossKeyFieldFallsBackToMute() {
+        launch();
+
+        activity.et_boss_override.setText("");
+        activity.bt_saveBossKeyValue.performClick();
+
+        assertEquals(KeyEvent.KEYCODE_VOLUME_MUTE, appPreferences.getBossKeyValue());
+        assertFalse(appPreferences.isOverriding());
+    }
+
+    @Test
+    public void nonDigitsAreStrippedFromTheBossKeyField() {
+        launch();
+
+        activity.et_boss_override.setText("keycode 183");
+        activity.bt_saveBossKeyValue.performClick();
+
+        assertEquals(183, appPreferences.getBossKeyValue());
+        assertTrue(appPreferences.isOverriding());
+    }
+
+    @Test
+    public void aFieldWithNoDigitsAtAllFallsBackToMute() {
+        launch();
+
+        activity.et_boss_override.setText("no digits here");
+        activity.bt_saveBossKeyValue.performClick();
+
+        assertEquals(KeyEvent.KEYCODE_VOLUME_MUTE, appPreferences.getBossKeyValue());
+    }
+
+    @Test
+    public void theBossKeyFieldIsPrefilledFromPreferences() {
+        appPreferences.setBossKeyValue(KeyEvent.KEYCODE_PROG_BLUE);
+
+        launch();
+
+        assertEquals(String.valueOf(KeyEvent.KEYCODE_PROG_BLUE),
+                activity.et_boss_override.getText().toString());
+    }
+
+    // --------------------------------------------------------- saving the confirm key
+
+    @Test
+    public void savingACustomConfirmKeyStoresIt() {
+        launch();
+
+        activity.et_confirm_override.setText(String.valueOf(KeyEvent.KEYCODE_BUTTON_A));
+        activity.bt_saveConfirmKeyValue.performClick();
+
+        assertEquals(KeyEvent.KEYCODE_BUTTON_A, appPreferences.getConfirmKeyValue());
+    }
+
+    @Test
+    public void anEmptyConfirmKeyFieldFallsBackToDpadCentre() {
+        appPreferences.setConfirmKeyValue(KeyEvent.KEYCODE_BUTTON_A);
+        launch();
+
+        activity.et_confirm_override.setText("");
+        activity.bt_saveConfirmKeyValue.performClick();
+
+        assertEquals(KeyEvent.KEYCODE_DPAD_CENTER, appPreferences.getConfirmKeyValue());
+    }
+
+    @Test
+    public void theConfirmKeyFieldIsPrefilledFromPreferences() {
+        appPreferences.setConfirmKeyValue(KeyEvent.KEYCODE_BUTTON_B);
+
+        launch();
+
+        assertEquals(String.valueOf(KeyEvent.KEYCODE_BUTTON_B),
+                activity.et_confirm_override.getText().toString());
+    }
+
+    @Test
+    public void theConfirmKeyDoesNotTouchTheBossKeyOverride() {
+        launch();
+
+        activity.et_confirm_override.setText(String.valueOf(KeyEvent.KEYCODE_BUTTON_A));
+        activity.bt_saveConfirmKeyValue.performClick();
+
+        assertFalse(appPreferences.isOverriding());
+    }
+
+    // -------------------------------------------------------------------- checkboxes
+
+    @Test
+    public void theBorderCheckboxStoresItsState() {
+        launch();
+
+        activity.cb_mouse_bordered.setChecked(true);
+        assertTrue(appPreferences.getMouseBordered());
+
+        activity.cb_mouse_bordered.setChecked(false);
+        assertFalse(appPreferences.getMouseBordered());
+    }
+
+    @Test
+    public void theHideToastsCheckboxStoresItsState() {
+        launch();
+
+        activity.cb_hide_toasts.setChecked(true);
+
+        assertTrue(appPreferences.isHideToastOptionEnabled());
+    }
+
+    @Test
+    public void theDisableBossKeyCheckboxStoresItsState() {
+        launch();
+
+        activity.cb_disable_bossKey.setChecked(true);
+
+        assertTrue(appPreferences.isBossKeyDisabled());
+    }
+
+    @Test
+    public void theBossKeyBehaviourCheckboxStoresItsState() {
+        launch();
+
+        activity.cb_behaviour_bossKey.setChecked(true);
+
+        assertTrue(appPreferences.isBossKeySetToToggle());
+    }
+
+    @Test
+    public void checkboxesAreRestoredFromPreferences() {
+        appPreferences.setMouseBordered(true);
+        appPreferences.setBossKeyDisabled(true);
+        appPreferences.setBossKeyBehaviour(true);
+        appPreferences.setHideToastsOptionEnabled(true);
+
+        launch();
+
+        assertTrue(activity.cb_mouse_bordered.isChecked());
+        assertTrue(activity.cb_disable_bossKey.isChecked());
+        assertTrue(activity.cb_behaviour_bossKey.isChecked());
+        assertTrue(activity.cb_hide_toasts.isChecked());
+    }
+
+    // ---------------------------------------------------------------------- sliders
+
+    @Test
+    public void draggingTheScrollSpeedSliderStoresIt() {
+        launch();
+
+        dragSeekBar(activity.dsbar_scroll_speed, 15);
+
+        assertEquals(15, appPreferences.getScrollSpeed());
+    }
+
+    @Test
+    public void draggingTheMouseSizeSliderStoresIt() {
+        launch();
+
+        dragSeekBar(activity.dsbar_mouse_size, 3);
+
+        assertEquals(3, appPreferences.getMouseSizePref());
+    }
+
+    @Test
+    public void programmaticSliderChangesAreNotStored() {
+        appPreferences.setScrollSpeed(7);
+        launch();
+
+        activity.dsbar_scroll_speed.setProgress(2);
+
+        assertEquals("only user drags count, otherwise restoring the value would overwrite it",
+                7, appPreferences.getScrollSpeed());
+    }
+
+    @Test
+    public void slidersAreRestoredFromPreferences() {
+        appPreferences.setScrollSpeed(9);
+        appPreferences.setMouseSizePref(2);
+
+        launch();
+
+        assertEquals(9, activity.dsbar_scroll_speed.getProgress());
+        assertEquals(2, activity.dsbar_mouse_size.getProgress());
+    }
+
+    @Test
+    public void anOutOfRangeStoredValueIsClampedToTheSlider() {
+        appPreferences.setScrollSpeed(500);
+
+        launch();
+
+        assertEquals(activity.dsbar_scroll_speed.getMax(),
+                activity.dsbar_scroll_speed.getProgress());
+    }
+
+    // ---------------------------------------------------------------------- spinners
+
+    @Test
+    public void theEngineSpinnerOffersEveryEngine() {
+        launch();
+
+        assertEquals(3, activity.sp_engine_type.getAdapter().getCount());
+    }
+
+    @Test
+    public void selectingAnEngineStoresIt() {
+        launch();
+
+        activity.sp_engine_type.setSelection(1);
+        shadowOf(activity.sp_engine_type).performItemClick(1);
+
+        assertEquals("shell", appPreferences.getEngineType());
+    }
+
+    @Test
+    public void theEngineSpinnerIsRestoredFromPreferences() {
+        appPreferences.setEngineType("hybrid");
+
+        launch();
+
+        io.github.virresh.matvt.engine.MouseEngineRegistry.EngineDescriptor selected =
+                (io.github.virresh.matvt.engine.MouseEngineRegistry.EngineDescriptor)
+                        activity.sp_engine_type.getSelectedItem();
+        assertEquals("hybrid", selected.getId());
+    }
+
+    @Test
+    public void selectingAnIconStyleStoresWhicheverStyleIsSelected() {
+        // The style list comes from a HashMap keySet, so positions are not stable across runs;
+        // assert against the selection itself rather than a hard-coded index.
+        launch();
+
+        shadowOf(activity.sp_mouse_icon).performItemClick(2);
+
+        assertEquals(activity.sp_mouse_icon.getSelectedItem(), appPreferences.getMouseIconPref());
+    }
+
+    @Test
+    public void everyIconStyleCanBeSelectedAndStored() {
+        launch();
+
+        for (int position = 0; position < activity.sp_mouse_icon.getAdapter().getCount(); position++) {
+            String style = (String) activity.sp_mouse_icon.getAdapter().getItem(position);
+            activity.sp_mouse_icon.getOnItemSelectedListener()
+                    .onItemSelected(activity.sp_mouse_icon, null, position, position);
+
+            assertEquals(style, appPreferences.getMouseIconPref());
+            assertTrue("every offered style must map to a drawable",
+                    IconStyleSpinnerAdapter.textToResourceIdMap.containsKey(style));
+        }
+    }
+
+    @Test
+    public void theStoredIconDefaultMatchesAnOfferedStyle() {
+        assertEquals("Default", appPreferences.getMouseIconPref());
+        assertTrue(IconStyleSpinnerAdapter.textToResourceIdMap.containsKey(appPreferences.getMouseIconPref()));
+    }
+
+    @Test
+    public void theIconSpinnerOffersEveryStyle() {
+        launch();
+
+        assertEquals(IconStyleSpinnerAdapter.getResourceList().size(),
+                activity.sp_mouse_icon.getAdapter().getCount());
+    }
+
+    // ----------------------------------------------------------- the status poll timer
+
+    @Test
+    public void resumingStartsTheStatusPoll() {
+        launch();
+
+        assertTrue(shadowOfTimer(activity.repopulate).hasStarted());
+    }
+
+    @Test
+    public void pausingStopsTheStatusPoll() {
+        launch();
+
+        controller.pause();
+
+        assertFalse("a background activity must not keep polling",
+                shadowOfTimer(activity.repopulate).hasStarted());
+    }
+
+    @Test
+    public void resumingTwiceDoesNotLeaveTheOldTimerRunning() {
+        launch();
+        CountDownTimer first = activity.repopulate;
+
+        controller.pause().resume();
+
+        assertNotSame(first, activity.repopulate);
+        assertFalse("the superseded timer must be cancelled", shadowOfTimer(first).hasStarted());
+        assertTrue(shadowOfTimer(activity.repopulate).hasStarted());
+    }
+
+    // ------------------------------------------------------------------- key detection
+
+    @Test
+    public void theDetectButtonOpensTheKeyDetectionScreen() {
+        launch();
+
+        activity.callDetect(activity.gui_about);
+
+        Intent started = shadowOf(activity).getNextStartedActivity();
+        assertEquals(KeyDetection.class.getName(), started.getComponent().getClassName());
+    }
+
+    // ----------------------------------------------------------------------- helpers
+
+    private static void dragSeekBar(SeekBar seekBar, int progress) {
+        SeekBar.OnSeekBarChangeListener listener = shadowOf(seekBar).getOnSeekBarChangeListener();
+        seekBar.setProgress(progress);
+        listener.onProgressChanged(seekBar, progress, true);
+    }
+
+    private static ShadowCountDownTimer shadowOfTimer(CountDownTimer timer) {
+        return Shadow.extract(timer);
+    }
+}

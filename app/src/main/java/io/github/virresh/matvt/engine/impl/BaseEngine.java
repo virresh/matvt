@@ -5,7 +5,6 @@ import android.util.Log;
 import android.view.KeyEvent;
 
 import androidx.annotation.NonNull;
-import androidx.annotation.Nullable;
 
 import java.util.Collections;
 import java.util.HashMap;
@@ -27,7 +26,8 @@ import io.github.virresh.matvt.view.OverlayView;
  * <p>Handles all shared core behaviors:
  * <ul>
  *     <li>Operating mode state machine ({@link OperatingMode#DPAD}, {@link OperatingMode#MOUSE}, {@link OperatingMode#SCROLL})</li>
- *     <li>Boss key handling (disabled, 3-way toggle, or long-press mode with repeat-event deduplication)</li>
+ *     <li>Boss key handling (disabled, 3-way toggle, or long-press mode with repeat-stream coalescing
+ *         for remotes/emulators that emit discrete DOWN/UP pairs while held)</li>
  *     <li>{@code KEYCODE_INFO} shortcut for full-size remotes</li>
  *     <li>Smooth cursor movement with momentum acceleration and auto-disappear timeout</li>
  *     <li>Configurable confirm key click / drag detection</li>
@@ -51,6 +51,7 @@ public abstract class BaseEngine implements MouseEmulationEngine {
     public static final long MOVE_TICK_INTERVAL_MS = 30L;
     public static final long CURSOR_DISAPPEAR_DELAY_MS = 10_000L;
     public static final long BOSS_KEY_LONG_PRESS_MS = 800L;
+    public static final long BOSS_KEY_REPEAT_GAP_MS = 250L;
     public static final int DEFAULT_SCROLL_DISTANCE_PX = 150;
     public static final int DEFAULT_EDGE_SCROLL_DISTANCE_PX = 100;
 
@@ -77,9 +78,19 @@ public abstract class BaseEngine implements MouseEmulationEngine {
     private EngineScheduler.Cancellable moveTimerHandle;
     private EngineScheduler.Cancellable disappearTimerHandle;
     private EngineScheduler.Cancellable bossKeyHoldTimerHandle;
+    private EngineScheduler.Cancellable bossKeyReleaseTimerHandle;
     private EngineScheduler.Cancellable scrollCooldownHandle;
 
-    private boolean bossLongPressTriggered = false;
+    // Boss key press stream tracking. Some devices/emulators report a held key as a rapid stream
+    // of discrete ACTION_DOWN / ACTION_UP pairs instead of one press with repeatCount > 0.
+    // We coalesce gaps <= BOSS_KEY_REPEAT_GAP_MS into a single continuous press and use a
+    // deterministic hold timer + release-coalesce timer (zero polling, zero phase sensitivity).
+    private boolean bossKeyPressActive = false;
+    private long bossKeyPressStartedAt = 0L;
+    private long bossKeyReleasedAt = 0L;
+    private long bossKeyLastEventAt = 0L;
+    private boolean bossKeyToggled = false;
+
     private boolean isScrollCoolingDown = false;
     private boolean confirmPressed = false;
     private ScreenPoint confirmInitPoint;
@@ -258,7 +269,11 @@ public abstract class BaseEngine implements MouseEmulationEngine {
         scrollSpeed = appPreferences.getScrollSpeed();
         isBossKeyDisabled = appPreferences.isBossKeyDisabled();
         isBossKeySetToToggle = appPreferences.isBossKeySetToToggle();
-        bossKey = appPreferences.getEffectiveBossKeyValue();
+        // Deliberately read the raw stored value, not getEffectiveBossKeyValue(). Existing users
+        // can hold a custom boss key with CB_OVERRIDE_STAT still false because the old GuiActivity
+        // save path evaluated the flag against the previous value; gating on isOverriding() would
+        // silently reset their boss key to mute on upgrade.
+        bossKey = appPreferences.getBossKeyValue();
         confirmKey = appPreferences.getConfirmKeyValue();
         boolean isBordered = appPreferences.getMouseBordered();
 
@@ -280,7 +295,7 @@ public abstract class BaseEngine implements MouseEmulationEngine {
         cancelAllTimers();
         confirmPressed = false;
         confirmInitPoint = null;
-        bossLongPressTriggered = false;
+        resetBossKeyPressState();
         isScrollCoolingDown = false;
         operatingMode = OperatingMode.DPAD;
         mPointerControl.disappear();
@@ -297,52 +312,145 @@ public abstract class BaseEngine implements MouseEmulationEngine {
             return false;
         }
 
+        long eventAt = keyEvent.getEventTime() > 0L ? keyEvent.getEventTime() : scheduler.nowMs();
+        // Still the same press if no UP has been seen yet (standard Android key-repeat timeout is
+        // 400-500ms > BOSS_KEY_REPEAT_GAP_MS), if the event explicitly reports repeatCount > 0,
+        // or if a discrete DOWN/UP re-report arrived within the coalescing gap.
+        boolean samePress = bossKeyPressActive && (
+                bossKeyReleasedAt == 0L
+                        || keyEvent.getRepeatCount() > 0
+                        || (eventAt - bossKeyLastEventAt) <= BOSS_KEY_REPEAT_GAP_MS
+        );
+        bossKeyLastEventAt = eventAt;
+
         int action = keyEvent.getAction();
         if (action == KeyEvent.ACTION_DOWN) {
-            if (isBossKeySetToToggle) {
-                if (keyEvent.getRepeatCount() == 0) {
-                    // 3-way toggle: DPAD -> MOUSE -> SCROLL -> DPAD
-                    switch (operatingMode) {
-                        case DPAD:
-                            setOperatingMode(OperatingMode.MOUSE);
-                            break;
-                        case MOUSE:
-                            setOperatingMode(OperatingMode.SCROLL);
-                            break;
-                        case SCROLL:
-                            setOperatingMode(OperatingMode.DPAD);
-                            break;
-                    }
+            if (samePress) {
+                // Continuation of the same hold (either repeatCount > 0 or a re-reported DOWN
+                // arriving within BOSS_KEY_REPEAT_GAP_MS of a transient UP).
+                bossKeyReleasedAt = 0L;
+                cancelBossKeyReleaseTimer();
+                if (!bossKeyToggled && !isBossKeySetToToggle
+                        && (eventAt - bossKeyPressStartedAt) >= BOSS_KEY_LONG_PRESS_MS) {
+                    triggerBossKeyLongPressToggle();
                 }
                 return true;
+            }
+
+            // Fresh press
+            cancelBossKeyTimers();
+            bossKeyPressActive = true;
+            bossKeyPressStartedAt = eventAt;
+            bossKeyReleasedAt = 0L;
+            bossKeyToggled = false;
+
+            if (isBossKeySetToToggle) {
+                // 3-way toggle: DPAD -> MOUSE -> SCROLL -> DPAD
+                switch (operatingMode) {
+                    case DPAD:
+                        setOperatingMode(OperatingMode.MOUSE);
+                        break;
+                    case MOUSE:
+                        setOperatingMode(OperatingMode.SCROLL);
+                        break;
+                    case SCROLL:
+                        setOperatingMode(OperatingMode.DPAD);
+                        break;
+                }
             } else {
                 // Long-press mode: hold 800ms to toggle DPAD <-> MOUSE;
-                // short press while active toggles MOUSE <-> SCROLL;
-                // short press in DPAD mode passes through to the system.
-                if (keyEvent.getRepeatCount() == 0) {
-                    bossLongPressTriggered = false;
-                    startBossKeyHoldTimer();
-                    if (operatingMode != OperatingMode.DPAD) {
-                        setOperatingMode(operatingMode == OperatingMode.MOUSE
-                                ? OperatingMode.SCROLL
-                                : OperatingMode.MOUSE);
-                        return true;
-                    }
-                    return false;
+                // short press while active toggles MOUSE <-> SCROLL.
+                scheduleBossKeyHoldTimer();
+                if (operatingMode != OperatingMode.DPAD) {
+                    setOperatingMode(operatingMode == OperatingMode.MOUSE
+                            ? OperatingMode.SCROLL
+                            : OperatingMode.MOUSE);
                 }
-                return operatingMode != OperatingMode.DPAD || bossLongPressTriggered;
             }
+            return true;
         } else if (action == KeyEvent.ACTION_UP) {
+            if (bossKeyPressActive) {
+                bossKeyReleasedAt = eventAt;
+                scheduleBossKeyReleaseCoalesceTimer();
+            }
             if (isBossKeySetToToggle) {
                 return true;
             }
-            cancelBossKeyHoldTimer();
-            boolean shouldConsume = operatingMode != OperatingMode.DPAD || bossLongPressTriggered;
-            bossLongPressTriggered = false;
-            return shouldConsume;
+            return operatingMode != OperatingMode.DPAD || bossKeyToggled;
         }
 
         return false;
+    }
+
+    private void triggerBossKeyLongPressToggle() {
+        bossKeyToggled = true;
+        cancelBossKeyHoldTimer();
+        setOperatingMode(operatingMode == OperatingMode.DPAD
+                ? OperatingMode.MOUSE
+                : OperatingMode.DPAD);
+    }
+
+    private void scheduleBossKeyHoldTimer() {
+        cancelBossKeyHoldTimer();
+        bossKeyHoldTimerHandle = scheduler.scheduleDelayed(() -> {
+            bossKeyHoldTimerHandle = null;
+            if (!bossKeyPressActive || bossKeyToggled || isBossKeySetToToggle) {
+                return;
+            }
+            if (bossKeyReleasedAt == 0L) {
+                // Still held continuously when threshold elapsed.
+                triggerBossKeyLongPressToggle();
+            }
+            // If bossKeyReleasedAt != 0, the key may be in a transient re-report gap:
+            // either a follow-up DOWN arrives within BOSS_KEY_REPEAT_GAP_MS (triggering
+            // immediately) or bossKeyReleaseTimerHandle settles it once the gap elapses.
+        }, BOSS_KEY_LONG_PRESS_MS);
+    }
+
+    private void scheduleBossKeyReleaseCoalesceTimer() {
+        cancelBossKeyReleaseTimer();
+        bossKeyReleaseTimerHandle = scheduler.scheduleDelayed(() -> {
+            bossKeyReleaseTimerHandle = null;
+            if (!bossKeyPressActive || bossKeyReleasedAt == 0L) {
+                return;
+            }
+            // Genuine release (no follow-up DOWN arrived within BOSS_KEY_REPEAT_GAP_MS).
+            cancelBossKeyHoldTimer();
+            if (!bossKeyToggled && !isBossKeySetToToggle
+                    && (bossKeyReleasedAt - bossKeyPressStartedAt) >= BOSS_KEY_LONG_PRESS_MS) {
+                triggerBossKeyLongPressToggle();
+            }
+            bossKeyPressActive = false;
+            bossKeyReleasedAt = 0L;
+        }, BOSS_KEY_REPEAT_GAP_MS);
+    }
+
+    private void cancelBossKeyHoldTimer() {
+        if (bossKeyHoldTimerHandle != null) {
+            bossKeyHoldTimerHandle.cancel();
+            bossKeyHoldTimerHandle = null;
+        }
+    }
+
+    private void cancelBossKeyReleaseTimer() {
+        if (bossKeyReleaseTimerHandle != null) {
+            bossKeyReleaseTimerHandle.cancel();
+            bossKeyReleaseTimerHandle = null;
+        }
+    }
+
+    private void cancelBossKeyTimers() {
+        cancelBossKeyHoldTimer();
+        cancelBossKeyReleaseTimer();
+    }
+
+    private void resetBossKeyPressState() {
+        cancelBossKeyTimers();
+        bossKeyPressActive = false;
+        bossKeyPressStartedAt = 0L;
+        bossKeyReleasedAt = 0L;
+        bossKeyLastEventAt = 0L;
+        bossKeyToggled = false;
     }
 
     @Override
@@ -461,6 +569,7 @@ public abstract class BaseEngine implements MouseEmulationEngine {
     }
 
     public void setOperatingMode(@NonNull OperatingMode newMode) {
+        Log.i(LOG_TAG, "setOperatingMode " + operatingMode + " -> " + newMode);
         if (operatingMode == newMode) {
             return;
         }
@@ -542,24 +651,6 @@ public abstract class BaseEngine implements MouseEmulationEngine {
         }
     }
 
-    private void startBossKeyHoldTimer() {
-        cancelBossKeyHoldTimer();
-        bossKeyHoldTimerHandle = scheduler.scheduleDelayed(() -> {
-            bossLongPressTriggered = true;
-            bossKeyHoldTimerHandle = null;
-            setOperatingMode(operatingMode == OperatingMode.DPAD
-                    ? OperatingMode.MOUSE
-                    : OperatingMode.DPAD);
-        }, BOSS_KEY_LONG_PRESS_MS);
-    }
-
-    private void cancelBossKeyHoldTimer() {
-        if (bossKeyHoldTimerHandle != null) {
-            bossKeyHoldTimerHandle.cancel();
-            bossKeyHoldTimerHandle = null;
-        }
-    }
-
     private void cancelDisappearTimer() {
         if (disappearTimerHandle != null) {
             disappearTimerHandle.cancel();
@@ -576,7 +667,7 @@ public abstract class BaseEngine implements MouseEmulationEngine {
 
     private void cancelAllTimers() {
         detachMovementTimer(false);
-        cancelBossKeyHoldTimer();
+        cancelBossKeyTimers();
         cancelScrollCooldownTimer();
         scheduler.cancelAll();
     }

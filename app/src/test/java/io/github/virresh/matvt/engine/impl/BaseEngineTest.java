@@ -136,7 +136,7 @@ public class BaseEngineTest {
         when(mockPreferences.getScrollSpeed()).thenReturn(4);
         when(mockPreferences.isBossKeyDisabled()).thenReturn(false);
         when(mockPreferences.isBossKeySetToToggle()).thenReturn(true);
-        when(mockPreferences.getEffectiveBossKeyValue()).thenReturn(KeyEvent.KEYCODE_VOLUME_MUTE);
+        when(mockPreferences.getBossKeyValue()).thenReturn(KeyEvent.KEYCODE_VOLUME_MUTE);
         when(mockPreferences.getConfirmKeyValue()).thenReturn(KeyEvent.KEYCODE_DPAD_CENTER);
         when(mockPreferences.getMouseBordered()).thenReturn(false);
         when(mockPreferences.isHideToastOptionEnabled()).thenReturn(false);
@@ -169,15 +169,19 @@ public class BaseEngineTest {
         assertTrue(engine.perform(TestKeyEvents.keyDown(KeyEvent.KEYCODE_VOLUME_MUTE)));
         assertEquals(BaseEngine.OperatingMode.MOUSE, engine.getOperatingMode());
         // Key repeats while holding must not cycle further
+        scheduler.advanceBy(50L);
         assertTrue(engine.perform(TestKeyEvents.keyDownRepeat(KeyEvent.KEYCODE_VOLUME_MUTE, 1)));
         assertEquals(BaseEngine.OperatingMode.MOUSE, engine.getOperatingMode());
         assertTrue(engine.perform(TestKeyEvents.keyUp(KeyEvent.KEYCODE_VOLUME_MUTE)));
         assertEquals(BaseEngine.OperatingMode.MOUSE, engine.getOperatingMode());
 
+        // Wait past repeat-coalescing gap before next distinct press
+        scheduler.advanceBy(BaseEngine.BOSS_KEY_REPEAT_GAP_MS * 2);
         assertTrue(engine.perform(TestKeyEvents.keyDown(KeyEvent.KEYCODE_VOLUME_MUTE)));
         assertEquals(BaseEngine.OperatingMode.SCROLL, engine.getOperatingMode());
         assertTrue(engine.perform(TestKeyEvents.keyUp(KeyEvent.KEYCODE_VOLUME_MUTE)));
 
+        scheduler.advanceBy(BaseEngine.BOSS_KEY_REPEAT_GAP_MS * 2);
         assertTrue(engine.perform(TestKeyEvents.keyDown(KeyEvent.KEYCODE_VOLUME_MUTE)));
         assertEquals(BaseEngine.OperatingMode.DPAD, engine.getOperatingMode());
         assertTrue(engine.perform(TestKeyEvents.keyUp(KeyEvent.KEYCODE_VOLUME_MUTE)));
@@ -194,19 +198,19 @@ public class BaseEngineTest {
     }
 
     @Test
-    public void bossKeyLongPressModeAllowsShortPressInDpadAndTogglesAfter800ms() {
+    public void bossKeyLongPressModeDistinguishesShortTapFrom800msHold() {
         when(mockPreferences.isBossKeySetToToggle()).thenReturn(false);
         engine.updateFromPreferences();
 
-        // Short press in DPAD mode passes through to TV (e.g. normal Volume Mute)
-        assertFalse(engine.perform(TestKeyEvents.keyDown(KeyEvent.KEYCODE_VOLUME_MUTE)));
+        // Short press in DPAD mode: UP passes through, does not toggle mode
+        assertTrue(engine.perform(TestKeyEvents.keyDown(KeyEvent.KEYCODE_VOLUME_MUTE)));
         scheduler.advanceBy(300L);
         assertFalse(engine.perform(TestKeyEvents.keyUp(KeyEvent.KEYCODE_VOLUME_MUTE)));
         scheduler.advanceBy(1000L);
         assertEquals(BaseEngine.OperatingMode.DPAD, engine.getOperatingMode());
 
         // Long press for 800ms with repeat events activates MOUSE mode
-        assertFalse(engine.perform(TestKeyEvents.keyDown(KeyEvent.KEYCODE_VOLUME_MUTE)));
+        assertTrue(engine.perform(TestKeyEvents.keyDown(KeyEvent.KEYCODE_VOLUME_MUTE)));
         scheduler.advanceBy(400L);
         engine.perform(TestKeyEvents.keyDownRepeat(KeyEvent.KEYCODE_VOLUME_MUTE, 1));
         scheduler.advanceBy(399L);
@@ -216,12 +220,14 @@ public class BaseEngineTest {
         assertEquals(BaseEngine.OperatingMode.MOUSE, engine.getOperatingMode());
         // Release after entering MOUSE mode is consumed
         assertTrue(engine.perform(TestKeyEvents.keyUp(KeyEvent.KEYCODE_VOLUME_MUTE)));
+        scheduler.advanceBy(BaseEngine.BOSS_KEY_REPEAT_GAP_MS * 2);
 
         // Short press while in MOUSE toggles to SCROLL
         assertTrue(engine.perform(TestKeyEvents.keyDown(KeyEvent.KEYCODE_VOLUME_MUTE)));
         assertEquals(BaseEngine.OperatingMode.SCROLL, engine.getOperatingMode());
         scheduler.advanceBy(100L);
         assertTrue(engine.perform(TestKeyEvents.keyUp(KeyEvent.KEYCODE_VOLUME_MUTE)));
+        scheduler.advanceBy(BaseEngine.BOSS_KEY_REPEAT_GAP_MS * 2);
         assertEquals(BaseEngine.OperatingMode.SCROLL, engine.getOperatingMode());
 
         // Long press while in SCROLL returns to DPAD and consumes trailing ACTION_UP
@@ -229,6 +235,53 @@ public class BaseEngineTest {
         scheduler.advanceBy(BaseEngine.BOSS_KEY_LONG_PRESS_MS);
         assertEquals(BaseEngine.OperatingMode.DPAD, engine.getOperatingMode());
         assertTrue(engine.perform(TestKeyEvents.keyUp(KeyEvent.KEYCODE_VOLUME_MUTE)));
+    }
+
+    @Test
+    public void bossKeyReReportedDiscreteDownUpHoldTogglesDeterministicallyAtAnyCadence() {
+        when(mockPreferences.isBossKeySetToToggle()).thenReturn(false);
+        engine.updateFromPreferences();
+
+        // 30ms period (real emulator capture shape)
+        simulateReReportedHold(30L, 1200L);
+        assertEquals(BaseEngine.OperatingMode.MOUSE, engine.getOperatingMode());
+        scheduler.advanceBy(BaseEngine.BOSS_KEY_REPEAT_GAP_MS * 2);
+
+        // 50ms period (previously failed under 100ms polling due to phase alignment)
+        simulateReReportedHold(50L, 1200L);
+        assertEquals(BaseEngine.OperatingMode.DPAD, engine.getOperatingMode());
+    }
+
+    @Test
+    public void bossKeyReReportedHoldInToggleModeCyclesOnlyOnce() {
+        when(mockPreferences.isBossKeySetToToggle()).thenReturn(true);
+        engine.updateFromPreferences();
+
+        simulateReReportedHold(30L, 1000L);
+        assertEquals(BaseEngine.OperatingMode.MOUSE, engine.getOperatingMode());
+    }
+
+    @Test
+    public void bossKeyCustomValueIsHonouredWithoutOverrideFlag() {
+        when(mockPreferences.getBossKeyValue()).thenReturn(KeyEvent.KEYCODE_PROG_BLUE);
+        when(mockPreferences.isOverriding()).thenReturn(false);
+        engine.updateFromPreferences();
+
+        assertEquals(KeyEvent.KEYCODE_PROG_BLUE, engine.bossKey);
+        assertTrue(engine.perform(TestKeyEvents.keyDown(KeyEvent.KEYCODE_PROG_BLUE)));
+        assertEquals(BaseEngine.OperatingMode.MOUSE, engine.getOperatingMode());
+    }
+
+    private void simulateReReportedHold(long periodMs, long totalDurationMs) {
+        long elapsed = 0L;
+        while (elapsed <= totalDurationMs) {
+            engine.perform(TestKeyEvents.keyDownAt(KeyEvent.KEYCODE_VOLUME_MUTE, scheduler.nowMs()));
+            long half = periodMs / 2L;
+            scheduler.advanceBy(half);
+            engine.perform(TestKeyEvents.keyUpAt(KeyEvent.KEYCODE_VOLUME_MUTE, scheduler.nowMs()));
+            scheduler.advanceBy(periodMs - half);
+            elapsed += periodMs;
+        }
     }
 
     @Test

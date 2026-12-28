@@ -306,7 +306,6 @@ public class GuiActivity extends AppCompatActivity {
     protected void onPause() {
         if (repopulate != null) {
             repopulate.cancel();
-            repopulate = null;
         }
         super.onPause();
     }

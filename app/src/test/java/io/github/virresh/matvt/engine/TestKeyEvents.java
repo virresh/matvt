@@ -12,15 +12,23 @@ public final class TestKeyEvents {
     private TestKeyEvents() {}
 
     public static KeyEvent keyDown(int keyCode) {
-        return create(KeyEvent.ACTION_DOWN, keyCode, 0, 1000L, 1000L);
+        return create(KeyEvent.ACTION_DOWN, keyCode, 0, 0L, 0L);
+    }
+
+    public static KeyEvent keyDownAt(int keyCode, long eventTimeMs) {
+        return create(KeyEvent.ACTION_DOWN, keyCode, 0, eventTimeMs, eventTimeMs);
     }
 
     public static KeyEvent keyDownRepeat(int keyCode, int repeatCount) {
-        return create(KeyEvent.ACTION_DOWN, keyCode, repeatCount, 1000L, 1000L + repeatCount * 50L);
+        return create(KeyEvent.ACTION_DOWN, keyCode, repeatCount, 0L, 0L);
     }
 
     public static KeyEvent keyUp(int keyCode) {
-        return create(KeyEvent.ACTION_UP, keyCode, 0, 1000L, 1050L);
+        return create(KeyEvent.ACTION_UP, keyCode, 0, 0L, 0L);
+    }
+
+    public static KeyEvent keyUpAt(int keyCode, long eventTimeMs) {
+        return create(KeyEvent.ACTION_UP, keyCode, 0, eventTimeMs, eventTimeMs);
     }
 
     public static KeyEvent keyUpWithDuration(int keyCode, long durationMs) {

@@ -24,12 +24,17 @@ public class FakeEngineScheduler implements EngineScheduler {
         }
     }
 
-    private long nowMs = 0L;
+    private long nowMs = 1_000L;
     private final AtomicLong sequenceGenerator = new AtomicLong(0);
     private final PriorityQueue<ScheduledTask> queue = new PriorityQueue<>(
             Comparator.<ScheduledTask>comparingLong(t -> t.executeAtMs)
                     .thenComparingLong(t -> t.sequence)
     );
+
+    @Override
+    public long nowMs() {
+        return nowMs;
+    }
 
     @NonNull
     @Override
