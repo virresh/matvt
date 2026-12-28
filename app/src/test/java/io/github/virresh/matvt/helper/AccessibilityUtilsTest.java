@@ -130,17 +130,29 @@ public class AccessibilityUtilsTest {
     // -------------------------------------------------------------- overlay permission
 
     @Test
-    public void overlayIsReportedDisabledWhenThePermissionIsMissing() {
+    @org.robolectric.annotation.Config(sdk = android.os.Build.VERSION_CODES.N_MR1)
+    public void onPreOreoOverlayIsReportedDisabledWhenThePermissionIsMissing() {
+        assertTrue(AccessibilityUtils.isOverlayPermissionRequired());
         ShadowSettings.setCanDrawOverlays(false);
 
         assertTrue(AccessibilityUtils.isOverlayDisabled(context));
     }
 
     @Test
-    public void overlayIsReportedEnabledWhenThePermissionIsGranted() {
+    @org.robolectric.annotation.Config(sdk = android.os.Build.VERSION_CODES.N_MR1)
+    public void onPreOreoOverlayIsReportedEnabledWhenThePermissionIsGranted() {
         ShadowSettings.setCanDrawOverlays(true);
 
         assertFalse(AccessibilityUtils.isOverlayDisabled(context));
+    }
+
+    @Test
+    public void onOreoAndAboveAccessibilityOverlayDoesNotRequireSystemAlertWindow() {
+        assertFalse(AccessibilityUtils.isOverlayPermissionRequired());
+        ShadowSettings.setCanDrawOverlays(false);
+
+        assertFalse("TYPE_ACCESSIBILITY_OVERLAY works without SYSTEM_ALERT_WINDOW on API 26+",
+                AccessibilityUtils.isOverlayDisabled(context));
     }
 
     // ------------------------------------------------------------------------ helpers

@@ -17,11 +17,14 @@ public interface FeedbackNotifier {
     void notify(@Nullable Context context, @NonNull String message, boolean suppressToast);
 
     /**
-     * Default notifier that shows a Toast on the main thread when enabled, or logs otherwise.
+     * Default notifier that shows a Toast on the main thread when enabled, cancelling any
+     * prior in-flight toast so rapid mode switches stay responsive and avoid Android 12+
+     * toast burst throttling.
      */
     class ToastFeedbackNotifier implements FeedbackNotifier {
         private static final String LOG_TAG = "MATVT_FEEDBACK";
         private final Handler mainHandler;
+        private Toast activeToast;
 
         public ToastFeedbackNotifier() {
             this(new Handler(Looper.getMainLooper()));
@@ -41,7 +44,13 @@ public interface FeedbackNotifier {
                 Context appContext = context.getApplicationContext() != null
                         ? context.getApplicationContext()
                         : context;
-                mainHandler.post(() -> Toast.makeText(appContext, message, Toast.LENGTH_SHORT).show());
+                mainHandler.post(() -> {
+                    if (activeToast != null) {
+                        activeToast.cancel();
+                    }
+                    activeToast = Toast.makeText(appContext, message, Toast.LENGTH_SHORT);
+                    activeToast.show();
+                });
             }
         }
     }

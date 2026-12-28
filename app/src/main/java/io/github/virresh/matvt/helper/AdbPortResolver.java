@@ -3,9 +3,15 @@ package io.github.virresh.matvt.helper;
 import android.content.Context;
 import android.net.nsd.NsdManager;
 import android.net.nsd.NsdServiceInfo;
+import android.os.Build;
 import android.util.Log;
 
+import androidx.annotation.NonNull;
+import androidx.annotation.RequiresApi;
 import androidx.annotation.VisibleForTesting;
+
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * Since Android 11, "Wireless debugging" no longer binds adbd to the fixed
@@ -28,6 +34,7 @@ public class AdbPortResolver {
 
     private final NsdManager nsdManager;
     private NsdManager.DiscoveryListener discoveryListener;
+    private final List<Object> activeServiceCallbacks = new ArrayList<>();
 
     public AdbPortResolver(Context context) {
         Context appContext = context.getApplicationContext() != null
@@ -60,19 +67,11 @@ public class AdbPortResolver {
             @Override
             public void onServiceFound(NsdServiceInfo service) {
                 Log.i(TAG, "Found service: " + service.getServiceName());
-                nsdManager.resolveService(service, new NsdManager.ResolveListener() {
-                    @Override
-                    public void onResolveFailed(NsdServiceInfo serviceInfo, int errorCode) {
-                        Log.e(TAG, "Resolve failed for " + serviceInfo.getServiceName() + ", error " + errorCode);
-                    }
-
-                    @Override
-                    public void onServiceResolved(NsdServiceInfo serviceInfo) {
-                        int port = serviceInfo.getPort();
-                        Log.i(TAG, "Resolved wireless-debugging adb port: " + port);
-                        listener.onPortResolved(port);
-                    }
-                });
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                    resolveWithServiceInfoCallback(service, listener);
+                } else {
+                    resolveLegacy(service, listener);
+                }
             }
 
             @Override
@@ -108,8 +107,76 @@ public class AdbPortResolver {
         }
     }
 
+    @SuppressWarnings("deprecation")
+    private void resolveLegacy(NsdServiceInfo service, PortListener listener) {
+        nsdManager.resolveService(service, new NsdManager.ResolveListener() {
+            @Override
+            public void onResolveFailed(NsdServiceInfo serviceInfo, int errorCode) {
+                Log.e(TAG, "Resolve failed for " + serviceInfo.getServiceName() + ", error " + errorCode);
+            }
+
+            @Override
+            public void onServiceResolved(NsdServiceInfo serviceInfo) {
+                int port = serviceInfo.getPort();
+                Log.i(TAG, "Resolved wireless-debugging adb port: " + port);
+                listener.onPortResolved(port);
+            }
+        });
+    }
+
+    @RequiresApi(api = Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
+    private void resolveWithServiceInfoCallback(NsdServiceInfo service, PortListener listener) {
+        NsdManager.ServiceInfoCallback callback = new NsdManager.ServiceInfoCallback() {
+            @Override
+            public void onServiceInfoCallbackRegistrationFailed(int errorCode) {
+                Log.e(TAG, "Service info callback registration failed, error " + errorCode);
+                synchronized (activeServiceCallbacks) {
+                    activeServiceCallbacks.remove(this);
+                }
+            }
+
+            @Override
+            public void onServiceUpdated(@NonNull NsdServiceInfo serviceInfo) {
+                int port = serviceInfo.getPort();
+                if (port > 0) {
+                    Log.i(TAG, "Resolved wireless-debugging adb port: " + port);
+                    listener.onPortResolved(port);
+                }
+            }
+
+            @Override
+            public void onServiceLost() {
+                Log.i(TAG, "Wireless-debugging adb service lost");
+            }
+
+            @Override
+            public void onServiceInfoCallbackUnregistered() {
+                synchronized (activeServiceCallbacks) {
+                    activeServiceCallbacks.remove(this);
+                }
+            }
+        };
+        synchronized (activeServiceCallbacks) {
+            activeServiceCallbacks.add(callback);
+        }
+        try {
+            nsdManager.registerServiceInfoCallback(service, Runnable::run, callback);
+        } catch (Exception e) {
+            synchronized (activeServiceCallbacks) {
+                activeServiceCallbacks.remove(callback);
+            }
+            Log.e(TAG, "Could not register service info callback, staying on port " + DEFAULT_PORT, e);
+        }
+    }
+
     public void stopDiscovery() {
-        if (nsdManager == null || discoveryListener == null) {
+        if (nsdManager == null) {
+            return;
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            unregisterAllServiceInfoCallbacks();
+        }
+        if (discoveryListener == null) {
             return;
         }
         try {
@@ -118,5 +185,21 @@ public class AdbPortResolver {
             // listener was already unregistered
         }
         discoveryListener = null;
+    }
+
+    @RequiresApi(api = Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
+    private void unregisterAllServiceInfoCallbacks() {
+        List<Object> callbacks;
+        synchronized (activeServiceCallbacks) {
+            callbacks = new ArrayList<>(activeServiceCallbacks);
+            activeServiceCallbacks.clear();
+        }
+        for (Object cb : callbacks) {
+            try {
+                nsdManager.unregisterServiceInfoCallback((NsdManager.ServiceInfoCallback) cb);
+            } catch (IllegalArgumentException e) {
+                // already unregistered
+            }
+        }
     }
 }

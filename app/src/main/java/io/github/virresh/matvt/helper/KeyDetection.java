@@ -5,6 +5,7 @@ import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.os.Build;
 import android.os.Bundle;
 import android.view.KeyEvent;
 import android.widget.TextView;
@@ -40,7 +41,7 @@ public class KeyDetection extends AppCompatActivity {
                 return;
             }
             int action = intent.getIntExtra(EXTRA_KEY_ACTION, -1);
-            KeyEvent event = intent.getParcelableExtra(EXTRA_KEY_EVENT);
+            KeyEvent event = extractKeyEvent(intent);
             if (event == null) {
                 return;
             }
@@ -112,5 +113,13 @@ public class KeyDetection extends AppCompatActivity {
         builder.setOnCancelListener(dialog -> keyEventHandler.cancelPendingConfirmation());
         activeDialog = builder.create();
         activeDialog.show();
+    }
+
+    @SuppressWarnings("deprecation")
+    private static KeyEvent extractKeyEvent(Intent intent) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            return intent.getParcelableExtra(EXTRA_KEY_EVENT, KeyEvent.class);
+        }
+        return intent.getParcelableExtra(EXTRA_KEY_EVENT);
     }
 }

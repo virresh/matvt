@@ -234,6 +234,25 @@ public class AdbPortResolverTest {
         assertTrue(resolvedPorts.isEmpty());
     }
 
+    @Test
+    @org.robolectric.annotation.Config(sdk = android.os.Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
+    public void onApi34UsesRegisterServiceInfoCallbackAndUnregistersOnStop() {
+        resolver.startDiscovery(this::record);
+        captureDiscoveryListener().onServiceFound(serviceInfo(0));
+
+        ArgumentCaptor<NsdManager.ServiceInfoCallback> callbackCaptor =
+                ArgumentCaptor.forClass(NsdManager.ServiceInfoCallback.class);
+        verify(nsdManager).registerServiceInfoCallback(
+                any(NsdServiceInfo.class), any(), callbackCaptor.capture());
+        verify(nsdManager, never()).resolveService(any(), any());
+
+        callbackCaptor.getValue().onServiceUpdated(serviceInfo(43210));
+        assertEquals(List.of(43210), resolvedPorts);
+
+        resolver.stopDiscovery();
+        verify(nsdManager).unregisterServiceInfoCallback(callbackCaptor.getValue());
+    }
+
     // ---------------------------------------------------------------------- helpers
 
     private void record(int port) {

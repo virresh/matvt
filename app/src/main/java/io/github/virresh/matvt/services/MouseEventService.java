@@ -3,7 +3,6 @@ package io.github.virresh.matvt.services;
 import android.accessibilityservice.AccessibilityService;
 import android.accessibilityservice.AccessibilityServiceInfo;
 import android.content.Intent;
-import android.provider.Settings;
 import android.util.Log;
 import android.view.KeyEvent;
 import android.view.accessibility.AccessibilityEvent;
@@ -99,7 +98,7 @@ public class MouseEventService extends AccessibilityService {
         appPreferences = new AppPreferences(this);
         broadcastManager = LocalBroadcastManager.getInstance(this);
 
-        if (Settings.canDrawOverlays(this)) {
+        if (!AccessibilityUtils.isOverlayDisabled(this)) {
             safeInitEngine();
         }
     }

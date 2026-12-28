@@ -106,12 +106,23 @@ public class MouseEventServiceTest {
     }
 
     @Test
+    @org.robolectric.annotation.Config(sdk = android.os.Build.VERSION_CODES.N_MR1)
     public void noEngineIsBuiltWithoutTheOverlayPermission() {
         ShadowSettings.setCanDrawOverlays(false);
 
         service.onServiceConnected();
 
-        assertNull("nothing can be drawn, so nothing is built", engine());
+        assertNull("on Android 7.x nothing can be drawn without SYSTEM_ALERT_WINDOW", engine());
+    }
+
+    @Test
+    public void onOreoAndAboveEngineStartsWithoutSystemAlertWindowPermission() {
+        ShadowSettings.setCanDrawOverlays(false);
+
+        service.onServiceConnected();
+
+        assertNotNull("TYPE_ACCESSIBILITY_OVERLAY does not require SYSTEM_ALERT_WINDOW on API 26+", engine());
+        assertEquals(1, attachedOverlays().size());
     }
 
     @Test
@@ -197,9 +208,10 @@ public class MouseEventServiceTest {
     }
 
     @Test
+    @org.robolectric.annotation.Config(sdk = android.os.Build.VERSION_CODES.N_MR1)
     public void keyEventsPassThroughWhenNoEngineExists() {
-        // The engine can be absent because the overlay permission is missing or because the
-        // service was torn down; either way the remote must keep working.
+        // The engine can be absent because the overlay permission is missing on Android 7.x or
+        // because the service was torn down; either way the remote must keep working.
         ShadowSettings.setCanDrawOverlays(false);
         service.onServiceConnected();
 
@@ -207,10 +219,10 @@ public class MouseEventServiceTest {
     }
 
     @Test
+    @org.robolectric.annotation.Config(sdk = android.os.Build.VERSION_CODES.N_MR1)
     public void theEngineIsBuiltWhenTheOverlayPermissionArrivesLate() {
-        // Enabling accessibility before granting "draw over other apps" is the order the setup
-        // screen actually leads to. onServiceConnected skipped init(), and nothing reconnects
-        // the service when the permission is granted, so the mouse has to come up on its own.
+        // On Android 7.x, enabling accessibility before granting "draw over other apps" skips
+        // init(); the mouse must come up once the permission arrives.
         ShadowSettings.setCanDrawOverlays(false);
         service.onServiceConnected();
         assertNull(engine());
@@ -223,6 +235,7 @@ public class MouseEventServiceTest {
     }
 
     @Test
+    @org.robolectric.annotation.Config(sdk = android.os.Build.VERSION_CODES.N_MR1)
     public void theKeyThatBuiltTheEngineIsHandledByIt() {
         ShadowSettings.setCanDrawOverlays(false);
         service.onServiceConnected();
@@ -233,6 +246,7 @@ public class MouseEventServiceTest {
     }
 
     @Test
+    @org.robolectric.annotation.Config(sdk = android.os.Build.VERSION_CODES.N_MR1)
     public void lateInitialisationHappensOnceNotOnEveryKey() {
         ShadowSettings.setCanDrawOverlays(false);
         service.onServiceConnected();
@@ -300,6 +314,7 @@ public class MouseEventServiceTest {
     }
 
     @Test
+    @org.robolectric.annotation.Config(sdk = android.os.Build.VERSION_CODES.N_MR1)
     public void keysAreStillBroadcastWithoutAnEngine() {
         ShadowSettings.setCanDrawOverlays(false);
         service.onServiceConnected();
@@ -336,11 +351,12 @@ public class MouseEventServiceTest {
     }
 
     @Test
+    @org.robolectric.annotation.Config(sdk = android.os.Build.VERSION_CODES.N_MR1)
     public void keyEventsPassThroughWhenTheOverlayPermissionIsRevoked() {
         service.onServiceConnected();
         assertNotNull(engine());
 
-        // The user can revoke "draw over other apps" while the service is running.
+        // On Android 7.x the user can revoke "draw over other apps" while the service is running.
         ShadowSettings.setCanDrawOverlays(false);
 
         assertFalse(service.onKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_UP)));
