@@ -95,10 +95,10 @@ public class GuiActivity extends AppCompatActivity {
         List<MouseEngineRegistry.EngineDescriptor> engineDescriptors = engineRegistry.getDescriptors();
         ArrayAdapter<MouseEngineRegistry.EngineDescriptor> engineTypeAdapter = new ArrayAdapter<>(
                 this,
-                android.R.layout.simple_spinner_item,
+                R.layout.spinner_text_gui,
                 engineDescriptors
         );
-        engineTypeAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        engineTypeAdapter.setDropDownViewResource(R.layout.spinner_dropdown_text_gui);
         sp_engine_type.setAdapter(engineTypeAdapter);
 
         checkValues(iconStyleSpinnerAdapter, engineRegistry);

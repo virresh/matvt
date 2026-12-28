@@ -197,6 +197,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
                 android:layout_weight="0.80"
+                android:backgroundTint="@color/white"
                 android:drawSelectorOnTop="true"
                 android:popupBackground="@drawable/focus_selector"
                 android:dropDownWidth="match_parent"
@@ -208,14 +209,15 @@
         <LinearLayout
             android:id="@+id/engine_type"
             android:layout_width="match_parent"
-            android:layout_height="30dp"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
             android:orientation="horizontal"
             android:weightSum="1">
 
             <TextView
-                android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:layout_weight="0.20"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="0.55"
                 android:text="Mouse Engine"
                 android:textAlignment="textStart"
                 android:textColor="@color/white"
@@ -223,9 +225,10 @@
 
             <Spinner
                 android:id="@+id/sp_engine_type"
-                android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:layout_weight="0.80"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="0.45"
+                android:backgroundTint="@color/white"
                 android:drawSelectorOnTop="true"
                 android:popupBackground="@drawable/focus_selector"
                 android:dropDownWidth="match_parent"

@@ -300,6 +300,22 @@ public class GuiActivityTest {
     }
 
     @Test
+    public void theEngineSpinnerUsesWhiteTextMatchingTheDarkUi() {
+        launch();
+        int expectedWhite = androidx.core.content.ContextCompat.getColor(activity, io.github.virresh.matvt.R.color.white);
+
+        android.widget.TextView itemView = (android.widget.TextView) activity.sp_engine_type.getAdapter()
+                .getView(0, null, activity.sp_engine_type);
+        android.widget.TextView dropdownView = (android.widget.TextView) activity.sp_engine_type.getAdapter()
+                .getDropDownView(0, null, activity.sp_engine_type);
+
+        assertEquals("closed spinner text must be white on the dark TV background",
+                expectedWhite, itemView.getCurrentTextColor());
+        assertEquals("dropdown popup text must be white on the dark TV background",
+                expectedWhite, dropdownView.getCurrentTextColor());
+    }
+
+    @Test
     public void selectingAnIconStyleStoresWhicheverStyleIsSelected() {
         // The style list comes from a HashMap keySet, so positions are not stable across runs;
         // assert against the selection itself rather than a hard-coded index.
