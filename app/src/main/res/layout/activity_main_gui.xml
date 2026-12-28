@@ -201,7 +201,7 @@
                 android:popupBackground="@drawable/focus_selector"
                 android:dropDownWidth="match_parent"
                 android:nextFocusUp="@id/dsbar_mouse_scspeed"
-                android:nextFocusDown="@id/cb_border_window"
+                android:nextFocusDown="@id/sp_engine_type"
                 android:spinnerMode="dropdown" />
         </LinearLayout>
 
@@ -239,7 +239,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_gravity="center_vertical"
-            android:nextFocusUp="@id/sp_mouse_icon"
+            android:nextFocusUp="@id/sp_engine_type"
             android:buttonTint="@color/white"
             android:layoutDirection="rtl"
             android:text="Bordered Window"
