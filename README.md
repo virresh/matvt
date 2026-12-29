@@ -143,6 +143,7 @@ Thanks to [@aquirozc](https://github.com/aquirozc) for helping with scroll stabi
 Thanks to [@ariehcore](https://github.com/ariehcore) for helping with confirm key option.    
 Thanks to TechDoctorUK for making a demo video  
 Thanks to @hotcereal_twitter for providing more cursor images. [Link](https://gitter.im/virresh/community?at=6102e7b0d8381a2a839bbcfd).    
+Thanks to [Shizuku / Shizuku-API](https://github.com/RikkaApps/Shizuku-API) (Copyright (c) 2021 RikkaW, [MIT License](https://github.com/RikkaApps/Shizuku-API/blob/master/LICENSE)) for powering the optional no-root Shizuku input backend on Android 11+.    
 
 # Disclaimer
 Please note that this project in no way, shape or form is sponsored by anybody. It's a fully independent project with generous folks contributing to it.
