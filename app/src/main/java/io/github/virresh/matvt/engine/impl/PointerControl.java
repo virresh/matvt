@@ -7,64 +7,66 @@ import android.view.View;
 
 import androidx.annotation.NonNull;
 
+import io.github.virresh.matvt.engine.ScreenPoint;
 import io.github.virresh.matvt.view.MouseCursorView;
 import io.github.virresh.matvt.view.OverlayView;
 
 public class PointerControl {
     private static final String LOG_TAG = "POINTER_CONTROL";
 
-    // constants
+    // Direction constants
     public static final int LEFT = 0;
     public static final int UP = 1;
     public static final int RIGHT = 2;
     public static final int DOWN = 3;
 
-    // Left, Up, Right, Down
-    public static final int[] dirX = {-1, 0, 1,  0};
-    public static final int[] dirY = { 0, -1, 0, 1};
+    // Unit direction vectors for Left, Up, Right, Down
+    public static final int[] dirX = {-1, 0, 1, 0};
+    public static final int[] dirY = {0, -1, 0, 1};
 
     // Indicates if we're running in bordered mode
     private boolean isBordered = false;
 
-    // Indicates if the pointer is currently stuck at side
+    // Indicates if the pointer is currently stuck at a screen edge (DPAD keycode, or 0 if not stuck)
     private int stuckAtSide = 0;
 
-    // pointer location in screen coordinates
-    private final PointF mPointerLocation = new PointF();
+    // Pointer location in screen coordinates (stored as primitives for JVM testability)
+    private float pointerX = 0f;
+    private float pointerY = 0f;
 
-    // view to display the pointer
+    // View to display the pointer
     private final OverlayView mPointerLayerView;
 
-    // cursor view
+    // Cursor view
     private final MouseCursorView mCursorView;
 
-    // constructor
-    PointerControl(@NonNull OverlayView pv, MouseCursorView mv){
+    public PointerControl(@NonNull OverlayView pv, @NonNull MouseCursorView mv) {
         mPointerLayerView = pv;
         mCursorView = mv;
         reset();
     }
 
     /**
-     * Reset pointer location by centering it
+     * Reset pointer location by centering it and clearing any edge-stuck state.
      */
-    public void reset () {
+    public void reset() {
+        stuckAtSide = 0;
         mCursorView.updateFromPreferences();
-        mPointerLocation.x = mPointerLayerView.getWidth() / 2f;
-        mPointerLocation.y = mPointerLayerView.getHeight() / 2f;
+        pointerX = mPointerLayerView.getWidth() / 2f;
+        pointerY = mPointerLayerView.getHeight() / 2f;
         Log.i(LOG_TAG, "View W, H: " + mPointerLayerView.getWidth() + " " + mPointerLayerView.getHeight());
-        Log.i(LOG_TAG, "Location X, Y: " + mPointerLocation.x + " " + mPointerLocation.y);
-        mCursorView.updatePosition(mPointerLocation);
+        Log.i(LOG_TAG, "Location X, Y: " + pointerX + " " + pointerY);
+        mCursorView.updatePosition(getPointerLocation());
     }
 
-    public void disappear () {
+    public void disappear() {
         if (mCursorView.getVisibility() == View.VISIBLE) {
             mCursorView.setVisibility(View.INVISIBLE);
         }
     }
 
-    public void reappear () {
-        if (mCursorView.getVisibility() == View.INVISIBLE) {
+    public void reappear() {
+        if (mCursorView.getVisibility() != View.VISIBLE) {
             mCursorView.setVisibility(View.VISIBLE);
         }
     }
@@ -73,69 +75,110 @@ public class PointerControl {
         return stuckAtSide;
     }
 
-    public void move (int direction, int momentum) {
+    public boolean isBordered() {
+        return isBordered;
+    }
 
-        int movementX = (int) (dirX[direction] * ((momentum)));
-        int movementY = (int) (dirY[direction] * ((momentum)));
+    public int getScreenWidth() {
+        return mPointerLayerView.getWidth();
+    }
 
-        // free mode
-        if (!isBordered) {
-            mPointerLocation.x += movementX;
-            if (mPointerLocation.x > mPointerLayerView.getWidth()) {
-                mPointerLocation.x -= mPointerLayerView.getWidth();
-            } else if (mPointerLocation.x < 0) {
-                mPointerLocation.x += mPointerLayerView.getWidth();
-            }
+    public int getScreenHeight() {
+        return mPointerLayerView.getHeight();
+    }
 
-            mPointerLocation.y += movementY;
-            if (mPointerLocation.y > mPointerLayerView.getHeight()) {
-                mPointerLocation.y -= mPointerLayerView.getHeight();
-            } else if (mPointerLocation.y < 0) {
-                mPointerLocation.y += mPointerLayerView.getHeight();
-            }
+    public void move(int direction, int momentum) {
+        if (direction < 0 || direction >= dirX.length) {
+            return;
         }
-        else {
+        int step = Math.max(1, momentum);
+        int movementX = dirX[direction] * step;
+        int movementY = dirY[direction] * step;
+        int width = mPointerLayerView.getWidth();
+        int height = mPointerLayerView.getHeight();
+
+        if (!isBordered) {
+            stuckAtSide = 0;
+            pointerX += movementX;
+            if (width > 0) {
+                if (pointerX > width) {
+                    pointerX = pointerX % width;
+                } else if (pointerX < 0) {
+                    pointerX = ((pointerX % width) + width) % width;
+                }
+            } else {
+                pointerX = Math.max(0f, pointerX);
+            }
+
+            pointerY += movementY;
+            if (height > 0) {
+                if (pointerY > height) {
+                    pointerY = pointerY % height;
+                } else if (pointerY < 0) {
+                    pointerY = ((pointerY % height) + height) % height;
+                }
+            } else {
+                pointerY = Math.max(0f, pointerY);
+            }
+        } else {
             stuckAtSide = 0;
 
-            if (mPointerLocation.x + movementX >= 0 && mPointerLocation.x + movementX <= mPointerLayerView.getWidth())
-                mPointerLocation.x += movementX;
-            else {
-                if (mPointerLocation.x < (mPointerLayerView.getWidth() / 2f)) {
+            if (movementX != 0) {
+                float nextX = pointerX + movementX;
+                if (nextX < 0) {
+                    pointerX = 0;
                     stuckAtSide = KeyEvent.KEYCODE_DPAD_LEFT;
-                    mPointerLocation.x = 0;
-                }
-                else {
+                } else if (width > 0 && nextX > width) {
+                    pointerX = width;
                     stuckAtSide = KeyEvent.KEYCODE_DPAD_RIGHT;
-                    mPointerLocation.x = mPointerLayerView.getWidth();
+                } else {
+                    pointerX = Math.max(0f, nextX);
                 }
             }
-            if (mPointerLocation.y + movementY >= 0 && mPointerLocation.y + movementY <= mPointerLayerView.getHeight())
-                mPointerLocation.y += movementY;
-            else {
-                if (mPointerLocation.y < (mPointerLayerView.getHeight() / 2f)) {
+
+            if (movementY != 0) {
+                float nextY = pointerY + movementY;
+                if (nextY < 0) {
+                    pointerY = 0;
                     stuckAtSide = KeyEvent.KEYCODE_DPAD_UP;
-                    mPointerLocation.y = 0;
-                } else {
+                } else if (height > 0 && nextY > height) {
+                    pointerY = height;
                     stuckAtSide = KeyEvent.KEYCODE_DPAD_DOWN;
-                    mPointerLocation.y = mPointerLayerView.getHeight();
+                } else {
+                    pointerY = Math.max(0f, nextY);
                 }
             }
         }
 
-        mCursorView.updatePosition(mPointerLocation);
+        mCursorView.updatePosition(getPointerLocation());
     }
 
     @NonNull
-    PointF getPointerLocation() {
-        return mPointerLocation;
+    public PointF getPointerLocation() {
+        PointF point = new PointF();
+        point.x = pointerX;
+        point.y = pointerY;
+        return point;
     }
 
-    PointF getCenterPointOfView() {
-        return new PointF(mPointerLayerView.getWidth() / 2f,mPointerLayerView.getWidth() / 2f);
+    @NonNull
+    public ScreenPoint getPointerScreenPoint() {
+        return new ScreenPoint(pointerX, pointerY);
+    }
+
+    @NonNull
+    public PointF getCenterPointOfView() {
+        PointF center = new PointF();
+        center.x = mPointerLayerView.getWidth() / 2f;
+        center.y = mPointerLayerView.getHeight() / 2f;
+        return center;
     }
 
     public void setIsBordered(boolean isBordered) {
         this.isBordered = isBordered;
+        if (!isBordered) {
+            stuckAtSide = 0;
+        }
     }
 
     public void updateCursorViewPreferences() {

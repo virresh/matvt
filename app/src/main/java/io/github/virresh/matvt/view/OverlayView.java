@@ -9,11 +9,14 @@ import android.view.WindowManager;
 import android.widget.RelativeLayout;
 
 public class OverlayView extends RelativeLayout {
-    private static String LOG_TAG = "MATVT Overlay";
+    private static final String LOG_TAG = "MATVT Overlay";
+
+    private final WindowManager windowManager;
+    private boolean attachedToWindowManager = false;
 
     public OverlayView(Context context) {
         super(context);
-        WindowManager wm = (WindowManager) context.getSystemService(Context.WINDOW_SERVICE);
+        windowManager = (WindowManager) context.getSystemService(Context.WINDOW_SERVICE);
         WindowManager.LayoutParams overlayParams = new WindowManager.LayoutParams();
         overlayParams.width = WindowManager.LayoutParams.MATCH_PARENT;
         overlayParams.height = WindowManager.LayoutParams.MATCH_PARENT;
@@ -31,17 +34,42 @@ public class OverlayView extends RelativeLayout {
             overlayParams.type = WindowManager.LayoutParams.TYPE_PRIORITY_PHONE;
         }
 
-        wm.addView(this, overlayParams);
+        if (windowManager != null) {
+            windowManager.addView(this, overlayParams);
+            attachedToWindowManager = true;
+        }
     }
 
-    public void addFullScreenLayer (View v) {
-        RelativeLayout.LayoutParams lp= new RelativeLayout.LayoutParams(this.getWidth(), this.getHeight());
-        lp.width= RelativeLayout.LayoutParams.MATCH_PARENT;
-        lp.height= RelativeLayout.LayoutParams.MATCH_PARENT;
+    public void addFullScreenLayer(View v) {
+        RelativeLayout.LayoutParams lp = new RelativeLayout.LayoutParams(
+                RelativeLayout.LayoutParams.MATCH_PARENT,
+                RelativeLayout.LayoutParams.MATCH_PARENT
+        );
 
         v.setLayoutParams(lp);
         v.setVisibility(INVISIBLE);
+        if (v.getParent() == this) {
+            return;
+        }
         this.addView(v);
-        Log.i("Overlay View", "W - H : " + this.getWidth() + " " + this.getHeight());
+        Log.i(LOG_TAG, "W - H : " + this.getWidth() + " " + this.getHeight());
+    }
+
+    public void removeLayer(View v) {
+        if (v != null && v.getParent() == this) {
+            this.removeView(v);
+        }
+    }
+
+    public void detach() {
+        removeAllViews();
+        if (attachedToWindowManager && windowManager != null) {
+            try {
+                windowManager.removeView(this);
+            } catch (IllegalArgumentException e) {
+                Log.w(LOG_TAG, "OverlayView was already removed from WindowManager", e);
+            }
+            attachedToWindowManager = false;
+        }
     }
 }

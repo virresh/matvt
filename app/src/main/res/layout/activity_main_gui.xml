@@ -20,10 +20,11 @@
             android:textSize="20.0sp" />
 
         <LinearLayout
+            android:id="@+id/row_acc_status"
             android:orientation="horizontal"
             android:weightSum="1"
             android:layout_width="match_parent"
-            android:layout_height="match_parent">
+            android:layout_height="wrap_content">
             <TextView
                 android:layout_weight="0.5"
                 android:textColor="@color/white"
@@ -46,10 +47,11 @@
         </LinearLayout>
 
         <LinearLayout
+            android:id="@+id/row_overlay_status"
             android:orientation="horizontal"
             android:weightSum="1"
             android:layout_width="match_parent"
-            android:layout_height="match_parent">
+            android:layout_height="wrap_content">
 
             <TextView
                 android:layout_weight="0.50"
@@ -70,8 +72,52 @@
                 android:text="Overlay Service"
                 android:textAlignment="textStart"
                 android:textSize="20.0sp" />
+        </LinearLayout>
 
+        <LinearLayout
+            android:id="@+id/row_shizuku_status"
+            android:orientation="horizontal"
+            android:weightSum="1"
+            android:visibility="gone"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content">
 
+            <TextView
+                android:layout_weight="0.50"
+                android:textColor="@color/white"
+                android:id="@+id/gui_shizuku_perm"
+                android:layout_width="fill_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/perm_shizuku_denied"
+                android:textAlignment="textStart"
+                android:textSize="20.0sp" />
+
+            <TextView
+                android:layout_weight="0.50"
+                android:textColor="@color/white"
+                android:id="@+id/gui_shizuku_serv"
+                android:layout_width="fill_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/serv_shizuku_denied"
+                android:textAlignment="textStart"
+                android:textSize="20.0sp" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/row_adb_status"
+            android:orientation="horizontal"
+            android:visibility="gone"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content">
+
+            <TextView
+                android:id="@+id/gui_adb_hint"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/hint_adb_required"
+                android:textAlignment="textStart"
+                android:textColor="@color/white"
+                android:textSize="18.0sp" />
         </LinearLayout>
         <Button
             android:id="@+id/gui_setup_perm"
@@ -197,25 +243,27 @@
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
                 android:layout_weight="0.80"
+                android:backgroundTint="@color/white"
                 android:drawSelectorOnTop="true"
                 android:popupBackground="@drawable/focus_selector"
                 android:dropDownWidth="match_parent"
                 android:nextFocusUp="@id/dsbar_mouse_scspeed"
-                android:nextFocusDown="@id/cb_border_window"
+                android:nextFocusDown="@id/sp_engine_type"
                 android:spinnerMode="dropdown" />
         </LinearLayout>
 
         <LinearLayout
             android:id="@+id/engine_type"
             android:layout_width="match_parent"
-            android:layout_height="30dp"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
             android:orientation="horizontal"
             android:weightSum="1">
 
             <TextView
-                android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:layout_weight="0.20"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="0.55"
                 android:text="Mouse Engine"
                 android:textAlignment="textStart"
                 android:textColor="@color/white"
@@ -223,9 +271,10 @@
 
             <Spinner
                 android:id="@+id/sp_engine_type"
-                android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:layout_weight="0.80"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="0.45"
+                android:backgroundTint="@color/white"
                 android:drawSelectorOnTop="true"
                 android:popupBackground="@drawable/focus_selector"
                 android:dropDownWidth="match_parent"
@@ -239,7 +288,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_gravity="center_vertical"
-            android:nextFocusUp="@id/sp_mouse_icon"
+            android:nextFocusUp="@id/sp_engine_type"
             android:buttonTint="@color/white"
             android:layoutDirection="rtl"
             android:text="Bordered Window"
@@ -311,7 +360,7 @@
                 android:layout_weight="0.20"
                 android:buttonTint="@color/white"
                 android:hint="(Default: 164)"
-                android:inputType="number"
+                android:inputType="textNoSuggestions"
                 android:nextFocusRight="@id/bt_detect"
                 android:textAlignment="center"
                 android:textColor="@color/white"

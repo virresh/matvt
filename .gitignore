@@ -1,15 +1,19 @@
 *.iml
 .gradle
 /local.properties
-/.idea/caches
-/.idea/libraries
-/.idea/modules.xml
-/.idea/workspace.xml
-/.idea/navEditor.xml
-/.idea/assetWizardSettings.xml
+/.idea/
 .DS_Store
 /build
 /captures
 .externalNativeBuild
 .cxx
-local.properties
+
+# Local debugging artifacts kept out of the repo: emulator/logcat captures and
+# repro traces from boss-key and mouse-mode investigations, plus the screenshots
+# taken alongside them. Root-anchored so real app assets are unaffected.
+/*.log
+/screenshot_*.png
+/a11y_dump.txt
+
+# Local agent scratch notes
+/Gemini.md

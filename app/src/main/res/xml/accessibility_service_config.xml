@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
     android:description="@string/accessibility_service_description"
     android:accessibilityEventTypes="typeAllMask"
     android:canRequestFilterKeyEvents="true"
@@ -8,5 +9,7 @@
     android:notificationTimeout="10"
     android:canRetrieveWindowContent="true"
     android:canPerformGestures="true"
+    android:isAccessibilityTool="true"
     android:settingsActivity="io.github.virresh.matvt.gui.GuiActivity"
+    tools:targetApi="s"
 />
