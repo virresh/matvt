@@ -1,19 +1,24 @@
 package io.github.virresh.matvt.engine;
 
+import android.content.Context;
+
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.EnumSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import io.github.virresh.matvt.engine.impl.GestureDispatchMouseEngine;
 import io.github.virresh.matvt.engine.impl.HybridMouseEngine;
 import io.github.virresh.matvt.engine.impl.MouseEmulationEngine;
 import io.github.virresh.matvt.engine.impl.ShellInputDispatchMouseEngine;
 import io.github.virresh.matvt.engine.impl.ShizukuMouseEngine;
+import io.github.virresh.matvt.engine.shizuku.ShizukuUserServiceClient;
 import io.github.virresh.matvt.helper.AppPreferences;
 import io.github.virresh.matvt.view.MouseCursorView;
 import io.github.virresh.matvt.view.OverlayView;
@@ -26,10 +31,11 @@ import io.github.virresh.matvt.view.OverlayView;
  *     <li>Create a subclass of {@link io.github.virresh.matvt.engine.impl.BaseEngine}
  *         implementing {@code onClick} and {@code onScroll}.</li>
  *     <li>Register it in {@link #createDefault()} with a unique {@code id}, display label,
- *         and factory lambda.</li>
+ *         factory lambda, declared {@link EngineRequirement}s, and optional
+ *         {@link AvailabilityCheck}.</li>
  * </ol>
- * Both {@code GuiActivity} and {@code MouseEventService} discover engines dynamically
- * from this registry.
+ * Both {@code GuiActivity} and {@code MouseEventService} discover engines, filter unavailable
+ * backends, and show only required permission setup dynamically from this registry.
  */
 public class MouseEngineRegistry {
 
@@ -39,6 +45,17 @@ public class MouseEngineRegistry {
     public static final String ENGINE_SHIZUKU = "shizuku";
     public static final String DEFAULT_ENGINE_ID = ENGINE_GESTURE;
 
+    /**
+     * Permissions and system capabilities an engine relies on, used by {@code GuiActivity}
+     * to display only the setup controls relevant to the selected engine.
+     */
+    public enum EngineRequirement {
+        ACCESSIBILITY_SERVICE,
+        OVERLAY_PERMISSION,
+        SHIZUKU_PERMISSION,
+        ADB_DEBUGGING
+    }
+
     @FunctionalInterface
     public interface EngineFactory {
         @NonNull
@@ -47,20 +64,42 @@ public class MouseEngineRegistry {
                                     @NonNull MouseCursorView cursorView);
     }
 
+    @FunctionalInterface
+    public interface AvailabilityCheck {
+        boolean isAvailable(@NonNull Context context);
+    }
+
     public static final class EngineDescriptor {
         private final String id;
         private final String displayName;
         private final String description;
         private final EngineFactory factory;
+        private final Set<EngineRequirement> requirements;
+        private final AvailabilityCheck availabilityCheck;
 
         public EngineDescriptor(@NonNull String id,
                                 @NonNull String displayName,
                                 @NonNull String description,
                                 @NonNull EngineFactory factory) {
+            this(id, displayName, description, factory,
+                    EnumSet.of(EngineRequirement.ACCESSIBILITY_SERVICE, EngineRequirement.OVERLAY_PERMISSION),
+                    context -> true);
+        }
+
+        public EngineDescriptor(@NonNull String id,
+                                @NonNull String displayName,
+                                @NonNull String description,
+                                @NonNull EngineFactory factory,
+                                @NonNull Set<EngineRequirement> requirements,
+                                @NonNull AvailabilityCheck availabilityCheck) {
             this.id = id;
             this.displayName = displayName;
             this.description = description;
             this.factory = factory;
+            this.requirements = requirements.isEmpty()
+                    ? Collections.emptySet()
+                    : Collections.unmodifiableSet(EnumSet.copyOf(requirements));
+            this.availabilityCheck = availabilityCheck;
         }
 
         @NonNull
@@ -76,6 +115,19 @@ public class MouseEngineRegistry {
         @NonNull
         public String getDescription() {
             return description;
+        }
+
+        @NonNull
+        public Set<EngineRequirement> getRequirements() {
+            return requirements;
+        }
+
+        public boolean requires(@NonNull EngineRequirement requirement) {
+            return requirements.contains(requirement);
+        }
+
+        public boolean isAvailable(@NonNull Context context) {
+            return availabilityCheck.isAvailable(context);
         }
 
         @NonNull
@@ -113,25 +165,39 @@ public class MouseEngineRegistry {
                 ENGINE_GESTURE,
                 "Gesture (Default)",
                 "Uses Android Accessibility Gesture API for taps and swipes",
-                GestureDispatchMouseEngine::new
+                GestureDispatchMouseEngine::new,
+                EnumSet.of(EngineRequirement.ACCESSIBILITY_SERVICE, EngineRequirement.OVERLAY_PERMISSION),
+                context -> true
         ));
         registry.register(new EngineDescriptor(
                 ENGINE_SHELL,
                 "ADB Shell",
                 "Dispatches input tap/swipe commands via local ADB (localhost:5555)",
-                ShellInputDispatchMouseEngine::new
+                ShellInputDispatchMouseEngine::new,
+                EnumSet.of(EngineRequirement.ACCESSIBILITY_SERVICE,
+                        EngineRequirement.OVERLAY_PERMISSION,
+                        EngineRequirement.ADB_DEBUGGING),
+                context -> true
         ));
         registry.register(new EngineDescriptor(
                 ENGINE_HYBRID,
                 "Hybrid (Gesture + ADB)",
                 "Uses Gesture API clicks with ADB fallback and rate-limited ADB scrolling",
-                HybridMouseEngine::new
+                HybridMouseEngine::new,
+                EnumSet.of(EngineRequirement.ACCESSIBILITY_SERVICE,
+                        EngineRequirement.OVERLAY_PERMISSION,
+                        EngineRequirement.ADB_DEBUGGING),
+                context -> true
         ));
         registry.register(new EngineDescriptor(
                 ENGINE_SHIZUKU,
                 "Shizuku (Android 11+)",
                 "Uses Shizuku UserService for privileged input with automatic Gesture fallback",
-                ShizukuMouseEngine::new
+                ShizukuMouseEngine::new,
+                EnumSet.of(EngineRequirement.ACCESSIBILITY_SERVICE,
+                        EngineRequirement.OVERLAY_PERMISSION,
+                        EngineRequirement.SHIZUKU_PERMISSION),
+                ShizukuUserServiceClient::isShizukuInstalled
         ));
         return registry;
     }
@@ -147,6 +213,23 @@ public class MouseEngineRegistry {
     @NonNull
     public synchronized List<EngineDescriptor> getDescriptors() {
         return Collections.unmodifiableList(new ArrayList<>(descriptors.values()));
+    }
+
+    /**
+     * Returns engines available on the current device. If {@code currentlySelectedId} matches
+     * a registered engine, it is kept visible even if temporarily unavailable so the UI reflects
+     * the saved preference cleanly.
+     */
+    @NonNull
+    public synchronized List<EngineDescriptor> getAvailableDescriptors(@NonNull Context context,
+                                                                       @Nullable String currentlySelectedId) {
+        List<EngineDescriptor> available = new ArrayList<>();
+        for (EngineDescriptor descriptor : descriptors.values()) {
+            if (descriptor.isAvailable(context) || descriptor.getId().equals(currentlySelectedId)) {
+                available.add(descriptor);
+            }
+        }
+        return Collections.unmodifiableList(available);
     }
 
     @NonNull
@@ -176,13 +259,15 @@ public class MouseEngineRegistry {
     }
 
     public synchronized int indexOf(@Nullable String engineId) {
+        return indexOf(new ArrayList<>(descriptors.values()), engineId);
+    }
+
+    public int indexOf(@NonNull List<EngineDescriptor> list, @Nullable String engineId) {
         EngineDescriptor resolved = resolve(engineId);
-        int index = 0;
-        for (EngineDescriptor descriptor : descriptors.values()) {
-            if (descriptor.getId().equals(resolved.getId())) {
-                return index;
+        for (int i = 0; i < list.size(); i++) {
+            if (list.get(i).getId().equals(resolved.getId())) {
+                return i;
             }
-            index++;
         }
         return 0;
     }

@@ -24,6 +24,9 @@ import java.util.List;
 import io.github.virresh.matvt.BuildConfig;
 import io.github.virresh.matvt.R;
 import io.github.virresh.matvt.engine.MouseEngineRegistry;
+import io.github.virresh.matvt.engine.MouseEngineRegistry.EngineDescriptor;
+import io.github.virresh.matvt.engine.MouseEngineRegistry.EngineRequirement;
+import io.github.virresh.matvt.engine.shizuku.ShizukuUserServiceClient;
 import io.github.virresh.matvt.helper.AccessibilityUtils;
 import io.github.virresh.matvt.helper.AppPreferences;
 import io.github.virresh.matvt.helper.KeyDetection;
@@ -35,6 +38,8 @@ public class GuiActivity extends AppCompatActivity {
     CountDownTimer repopulate;
     CheckBox cb_mouse_bordered, cb_disable_bossKey, cb_behaviour_bossKey, cb_hide_toasts;
     TextView gui_acc_perm, gui_acc_serv, gui_overlay_perm, gui_overlay_serv, gui_about;
+    TextView gui_shizuku_perm, gui_shizuku_serv, gui_adb_hint;
+    View row_acc_status, row_overlay_status, row_shizuku_status, row_adb_status;
 
     EditText et_boss_override, et_confirm_override;
     Button bt_saveBossKeyValue, bt_saveConfirmKeyValue;
@@ -55,10 +60,18 @@ public class GuiActivity extends AppCompatActivity {
         appPreferences = new AppPreferences(this);
         mService = MouseEventService.getInstance();
         setContentView(R.layout.activity_main_gui);
+        row_acc_status = findViewById(R.id.row_acc_status);
+        row_overlay_status = findViewById(R.id.row_overlay_status);
+        row_shizuku_status = findViewById(R.id.row_shizuku_status);
+        row_adb_status = findViewById(R.id.row_adb_status);
+
         gui_acc_perm = findViewById(R.id.gui_acc_perm);
         gui_acc_serv = findViewById(R.id.gui_acc_serv);
         gui_overlay_perm = findViewById(R.id.gui_overlay_perm);
         gui_overlay_serv = findViewById(R.id.gui_overlay_serv);
+        gui_shizuku_perm = findViewById(R.id.gui_shizuku_perm);
+        gui_shizuku_serv = findViewById(R.id.gui_shizuku_serv);
+        gui_adb_hint = findViewById(R.id.gui_adb_hint);
         gui_about = findViewById(R.id.gui_about);
 
         bt_saveBossKeyValue = findViewById(R.id.bt_saveBossKey);
@@ -90,10 +103,13 @@ public class GuiActivity extends AppCompatActivity {
         );
         sp_mouse_icon.setAdapter(iconStyleSpinnerAdapter);
 
-        // render engine type dropdown dynamically from MouseEngineRegistry
+        // render engine type dropdown dynamically with only engines available on this device
         MouseEngineRegistry engineRegistry = MouseEngineRegistry.getDefault();
-        List<MouseEngineRegistry.EngineDescriptor> engineDescriptors = engineRegistry.getDescriptors();
-        ArrayAdapter<MouseEngineRegistry.EngineDescriptor> engineTypeAdapter = new ArrayAdapter<>(
+        List<EngineDescriptor> engineDescriptors = engineRegistry.getAvailableDescriptors(
+                this,
+                appPreferences.getEngineType()
+        );
+        ArrayAdapter<EngineDescriptor> engineTypeAdapter = new ArrayAdapter<>(
                 this,
                 R.layout.spinner_text_gui,
                 engineDescriptors
@@ -101,7 +117,7 @@ public class GuiActivity extends AppCompatActivity {
         engineTypeAdapter.setDropDownViewResource(R.layout.spinner_dropdown_text_gui);
         sp_engine_type.setAdapter(engineTypeAdapter);
 
-        checkValues(iconStyleSpinnerAdapter, engineRegistry);
+        checkValues(iconStyleSpinnerAdapter, engineRegistry, engineDescriptors);
 
         bt_saveBossKeyValue.setOnClickListener(view -> {
             String dat = et_boss_override.getText().toString().replaceAll("[^0-9]", "");
@@ -123,15 +139,14 @@ public class GuiActivity extends AppCompatActivity {
         sp_engine_type.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
             @Override
             public void onItemSelected(AdapterView<?> adapterView, View view, int pos, long id) {
-                MouseEngineRegistry.EngineDescriptor descriptor =
-                        (MouseEngineRegistry.EngineDescriptor) adapterView.getItemAtPosition(pos);
+                EngineDescriptor descriptor = (EngineDescriptor) adapterView.getItemAtPosition(pos);
                 if (descriptor != null && !descriptor.getId().equals(appPreferences.getEngineType())) {
                     appPreferences.setEngineType(descriptor.getId());
-                    if (MouseEngineRegistry.ENGINE_SHIZUKU.equals(descriptor.getId())) {
-                        io.github.virresh.matvt.engine.shizuku.ShizukuUserServiceClient
-                                .ensurePermissionIfAvailable();
+                    if (descriptor.requires(EngineRequirement.SHIZUKU_PERMISSION)) {
+                        ShizukuUserServiceClient.ensurePermissionIfAvailable();
                     }
                     updateFromPreferences();
+                    populateText();
                 }
             }
 
@@ -209,7 +224,9 @@ public class GuiActivity extends AppCompatActivity {
         findViewById(R.id.gui_setup_perm).setOnClickListener(view -> askPermissions());
     }
 
-    private void checkValues(IconStyleSpinnerAdapter adapter, MouseEngineRegistry engineRegistry) {
+    private void checkValues(IconStyleSpinnerAdapter adapter,
+                             MouseEngineRegistry engineRegistry,
+                             List<EngineDescriptor> availableDescriptors) {
         et_boss_override.setText(String.valueOf(appPreferences.getBossKeyValue()));
         et_confirm_override.setText(String.valueOf(appPreferences.getConfirmKeyValue()));
 
@@ -218,7 +235,7 @@ public class GuiActivity extends AppCompatActivity {
         sp_mouse_icon.setSelection(Math.max(iconPosition, 0), false);
 
         String engineType = appPreferences.getEngineType();
-        sp_engine_type.setSelection(engineRegistry.indexOf(engineType), false);
+        sp_engine_type.setSelection(engineRegistry.indexOf(availableDescriptors, engineType), false);
 
         int mouseSize = appPreferences.getMouseSizePref();
         dsbar_mouse_size.setProgress(Math.max(Math.min(mouseSize, dsbar_mouse_size.getMax()), 0));
@@ -232,17 +249,36 @@ public class GuiActivity extends AppCompatActivity {
         cb_behaviour_bossKey.setChecked(appPreferences.isBossKeySetToToggle());
     }
 
+    private EngineDescriptor getSelectedEngineDescriptor() {
+        return MouseEngineRegistry.getDefault().resolve(appPreferences.getEngineType());
+    }
+
     private void askPermissions() {
-        if (AccessibilityUtils.isOverlayDisabled(this)) {
+        EngineDescriptor descriptor = getSelectedEngineDescriptor();
+        boolean needsOverlay = descriptor.requires(EngineRequirement.OVERLAY_PERMISSION)
+                && AccessibilityUtils.isOverlayPermissionRequired();
+        boolean needsAccessibility = descriptor.requires(EngineRequirement.ACCESSIBILITY_SERVICE);
+        boolean needsShizuku = descriptor.requires(EngineRequirement.SHIZUKU_PERMISSION);
+
+        if (needsOverlay && AccessibilityUtils.isOverlayDisabled(this)) {
             try {
                 startActivityForResult(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION),
                         ACTION_MANAGE_OVERLAY_PERMISSION_REQUEST_CODE);
             } catch (Exception unused) {
                 Toast.makeText(this, "Overlay Permission Handler not Found", Toast.LENGTH_SHORT).show();
             }
+            return;
         }
-        if (!AccessibilityUtils.isOverlayDisabled(this) && AccessibilityUtils.isAccessibilityDisabled(this)) {
+        if (needsAccessibility && AccessibilityUtils.isAccessibilityDisabled(this)) {
             checkAccPerms();
+            return;
+        }
+        if (needsShizuku && !ShizukuUserServiceClient.hasShizukuPermission()) {
+            if (!ShizukuUserServiceClient.isShizukuRunning()) {
+                Toast.makeText(this, "Start Shizuku first to grant Shizuku permission", Toast.LENGTH_SHORT).show();
+            } else {
+                ShizukuUserServiceClient.ensurePermissionIfAvailable();
+            }
         }
     }
 
@@ -258,19 +294,44 @@ public class GuiActivity extends AppCompatActivity {
     }
 
     public void populateText() {
+        EngineDescriptor descriptor = getSelectedEngineDescriptor();
+        boolean needsAccessibility = descriptor.requires(EngineRequirement.ACCESSIBILITY_SERVICE);
+        boolean needsOverlay = descriptor.requires(EngineRequirement.OVERLAY_PERMISSION)
+                && AccessibilityUtils.isOverlayPermissionRequired();
+        boolean needsShizuku = descriptor.requires(EngineRequirement.SHIZUKU_PERMISSION);
+        boolean needsAdb = descriptor.requires(EngineRequirement.ADB_DEBUGGING);
+
         boolean overlayDisabled = AccessibilityUtils.isOverlayDisabled(this);
         boolean accessibilityDisabled = AccessibilityUtils.isAccessibilityDisabled(this);
+        boolean shizukuRunning = needsShizuku && ShizukuUserServiceClient.isShizukuRunning();
+        boolean shizukuGranted = needsShizuku && ShizukuUserServiceClient.hasShizukuPermission();
 
-        gui_overlay_perm.setText(overlayDisabled ? R.string.perm_overlay_denied : R.string.perm_overlay_allowed);
-        gui_acc_perm.setText(accessibilityDisabled ? R.string.perm_acc_denied : R.string.perm_acc_allowed);
-        gui_acc_serv.setText(accessibilityDisabled ? R.string.serv_acc_denied : R.string.serv_acc_allowed);
-        gui_overlay_serv.setText((overlayDisabled || accessibilityDisabled)
-                ? R.string.serv_overlay_denied
-                : R.string.serv_overlay_allowed);
+        row_acc_status.setVisibility(needsAccessibility ? View.VISIBLE : View.GONE);
+        if (needsAccessibility) {
+            gui_acc_perm.setText(accessibilityDisabled ? R.string.perm_acc_denied : R.string.perm_acc_allowed);
+            gui_acc_serv.setText(accessibilityDisabled ? R.string.serv_acc_denied : R.string.serv_acc_allowed);
+        }
 
-        findViewById(R.id.gui_setup_perm).setVisibility(
-                (!accessibilityDisabled && !overlayDisabled) ? View.GONE : View.VISIBLE
-        );
+        row_overlay_status.setVisibility(needsOverlay ? View.VISIBLE : View.GONE);
+        if (needsOverlay) {
+            gui_overlay_perm.setText(overlayDisabled ? R.string.perm_overlay_denied : R.string.perm_overlay_allowed);
+            gui_overlay_serv.setText((overlayDisabled || accessibilityDisabled)
+                    ? R.string.serv_overlay_denied
+                    : R.string.serv_overlay_allowed);
+        }
+
+        row_shizuku_status.setVisibility(needsShizuku ? View.VISIBLE : View.GONE);
+        if (needsShizuku) {
+            gui_shizuku_perm.setText(shizukuGranted ? R.string.perm_shizuku_allowed : R.string.perm_shizuku_denied);
+            gui_shizuku_serv.setText(shizukuRunning ? R.string.serv_shizuku_allowed : R.string.serv_shizuku_denied);
+        }
+
+        row_adb_status.setVisibility(needsAdb ? View.VISIBLE : View.GONE);
+
+        boolean needsSetup = (needsAccessibility && accessibilityDisabled)
+                || (needsOverlay && overlayDisabled)
+                || (needsShizuku && !shizukuGranted);
+        findViewById(R.id.gui_setup_perm).setVisibility(needsSetup ? View.VISIBLE : View.GONE);
     }
 
     @Override

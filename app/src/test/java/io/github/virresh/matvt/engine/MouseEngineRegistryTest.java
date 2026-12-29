@@ -86,4 +86,56 @@ public class MouseEngineRegistryTest {
         assertEquals(4, registry.indexOf("uinput"));
         assertSame(customEngine, registry.createEngine("uinput", mockPreferences, mockOverlayView, mockCursorView));
     }
+
+    @Test
+    public void getAvailableDescriptorsFiltersUnavailableEnginesUnlessCurrentlySelected() {
+        android.content.Context mockContext = mock(android.content.Context.class);
+        MouseEngineRegistry registry = new MouseEngineRegistry("always");
+        MouseEmulationEngine dummy = mock(MouseEmulationEngine.class);
+
+        registry.register(new MouseEngineRegistry.EngineDescriptor(
+                "always", "Always", "Always available",
+                (p, ov, cv) -> dummy,
+                java.util.EnumSet.of(MouseEngineRegistry.EngineRequirement.ACCESSIBILITY_SERVICE),
+                ctx -> true
+        ));
+        registry.register(new MouseEngineRegistry.EngineDescriptor(
+                "optional", "Optional", "Only when companion app installed",
+                (p, ov, cv) -> dummy,
+                java.util.EnumSet.of(MouseEngineRegistry.EngineRequirement.SHIZUKU_PERMISSION),
+                ctx -> false
+        ));
+
+        java.util.List<MouseEngineRegistry.EngineDescriptor> defaultAvailable =
+                registry.getAvailableDescriptors(mockContext, "always");
+        assertEquals(1, defaultAvailable.size());
+        assertEquals("always", defaultAvailable.get(0).getId());
+
+        // Kept visible if already stored as the selected engine
+        java.util.List<MouseEngineRegistry.EngineDescriptor> preservedSelection =
+                registry.getAvailableDescriptors(mockContext, "optional");
+        assertEquals(2, preservedSelection.size());
+        assertEquals(1, registry.indexOf(preservedSelection, "optional"));
+    }
+
+    @Test
+    public void builtInEnginesDeclareExpectedRequirements() {
+        MouseEngineRegistry registry = MouseEngineRegistry.createDefault();
+
+        MouseEngineRegistry.EngineDescriptor gesture = registry.resolve(MouseEngineRegistry.ENGINE_GESTURE);
+        assertTrue(gesture.requires(MouseEngineRegistry.EngineRequirement.ACCESSIBILITY_SERVICE));
+        assertTrue(gesture.requires(MouseEngineRegistry.EngineRequirement.OVERLAY_PERMISSION));
+        assertFalse(gesture.requires(MouseEngineRegistry.EngineRequirement.ADB_DEBUGGING));
+        assertFalse(gesture.requires(MouseEngineRegistry.EngineRequirement.SHIZUKU_PERMISSION));
+
+        MouseEngineRegistry.EngineDescriptor shell = registry.resolve(MouseEngineRegistry.ENGINE_SHELL);
+        assertTrue(shell.requires(MouseEngineRegistry.EngineRequirement.ACCESSIBILITY_SERVICE));
+        assertTrue(shell.requires(MouseEngineRegistry.EngineRequirement.ADB_DEBUGGING));
+        assertFalse(shell.requires(MouseEngineRegistry.EngineRequirement.SHIZUKU_PERMISSION));
+
+        MouseEngineRegistry.EngineDescriptor shizuku = registry.resolve(MouseEngineRegistry.ENGINE_SHIZUKU);
+        assertTrue(shizuku.requires(MouseEngineRegistry.EngineRequirement.ACCESSIBILITY_SERVICE));
+        assertTrue(shizuku.requires(MouseEngineRegistry.EngineRequirement.SHIZUKU_PERMISSION));
+        assertFalse(shizuku.requires(MouseEngineRegistry.EngineRequirement.ADB_DEBUGGING));
+    }
 }

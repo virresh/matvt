@@ -199,6 +199,46 @@ public class ShizukuUserServiceClient implements ShizukuInputClient {
         }
     }
 
+    public static final String SHIZUKU_MANAGER_PACKAGE = "moe.shizuku.privileged.api";
+
+    /**
+     * Returns true if Shizuku (or a compatible Sui provider) is available on this device.
+     */
+    public static boolean isShizukuInstalled(@NonNull Context context) {
+        if (isShizukuRunning()) {
+            return true;
+        }
+        try {
+            PackageManager pm = context.getPackageManager();
+            if (pm == null) {
+                return false;
+            }
+            pm.getPackageInfo(SHIZUKU_MANAGER_PACKAGE, 0);
+            return true;
+        } catch (PackageManager.NameNotFoundException e) {
+            return false;
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    public static boolean isShizukuRunning() {
+        try {
+            return Shizuku.pingBinder() && !Shizuku.isPreV11();
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    public static boolean hasShizukuPermission() {
+        try {
+            return isShizukuRunning()
+                    && Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED;
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
     /**
      * Checks if Shizuku is running and prompts for permission if not yet granted.
      * Safe to call from {@code GuiActivity} when the user selects the Shizuku engine.
@@ -207,17 +247,13 @@ public class ShizukuUserServiceClient implements ShizukuInputClient {
      */
     public static boolean ensurePermissionIfAvailable() {
         try {
-            if (!Shizuku.pingBinder() || Shizuku.isPreV11()) {
+            if (!isShizukuRunning()) {
                 return false;
             }
-            if (Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED) {
+            if (hasShizukuPermission()) {
                 return true;
             }
-            if (!Shizuku.shouldShowRequestPermissionRationale()) {
-                Shizuku.requestPermission(SHIZUKU_PERMISSION_REQUEST_CODE);
-            } else {
-                Shizuku.requestPermission(SHIZUKU_PERMISSION_REQUEST_CODE);
-            }
+            Shizuku.requestPermission(SHIZUKU_PERMISSION_REQUEST_CODE);
             return false;
         } catch (Throwable t) {
             Log.i(LOG_TAG, "Shizuku not available on this device: " + t.getMessage());

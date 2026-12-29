@@ -271,11 +271,82 @@ public class GuiActivityTest {
     // ---------------------------------------------------------------------- spinners
 
     @Test
-    public void theEngineSpinnerOffersEveryEngine() {
+    public void theEngineSpinnerHidesShizukuWhenNotInstalled() {
         launch();
 
-        assertEquals(io.github.virresh.matvt.engine.MouseEngineRegistry.getDefault().getDescriptors().size(),
-                activity.sp_engine_type.getAdapter().getCount());
+        assertEquals(3, activity.sp_engine_type.getAdapter().getCount());
+        for (int i = 0; i < activity.sp_engine_type.getAdapter().getCount(); i++) {
+            io.github.virresh.matvt.engine.MouseEngineRegistry.EngineDescriptor desc =
+                    (io.github.virresh.matvt.engine.MouseEngineRegistry.EngineDescriptor)
+                            activity.sp_engine_type.getAdapter().getItem(i);
+            assertFalse("Shizuku must not be shown when Shizuku is not installed",
+                    io.github.virresh.matvt.engine.MouseEngineRegistry.ENGINE_SHIZUKU.equals(desc.getId()));
+        }
+    }
+
+    @Test
+    public void theEngineSpinnerIncludesShizukuWhenInstalled() {
+        android.content.pm.PackageInfo shizukuPkg = new android.content.pm.PackageInfo();
+        shizukuPkg.packageName = io.github.virresh.matvt.engine.shizuku.ShizukuUserServiceClient.SHIZUKU_MANAGER_PACKAGE;
+        shadowOf(ApplicationProvider.getApplicationContext().getPackageManager()).installPackage(shizukuPkg);
+
+        launch();
+
+        assertEquals(4, activity.sp_engine_type.getAdapter().getCount());
+        boolean foundShizuku = false;
+        for (int i = 0; i < activity.sp_engine_type.getAdapter().getCount(); i++) {
+            io.github.virresh.matvt.engine.MouseEngineRegistry.EngineDescriptor desc =
+                    (io.github.virresh.matvt.engine.MouseEngineRegistry.EngineDescriptor)
+                            activity.sp_engine_type.getAdapter().getItem(i);
+            if (io.github.virresh.matvt.engine.MouseEngineRegistry.ENGINE_SHIZUKU.equals(desc.getId())) {
+                foundShizuku = true;
+            }
+        }
+        assertTrue("Shizuku must appear in dropdown when installed", foundShizuku);
+    }
+
+    @Test
+    public void onOreoAndAboveOnlyRelevantPermissionRowsAreShownForGestureEngine() {
+        appPreferences.setEngineType("gesture");
+        launch();
+
+        assertEquals(android.view.View.VISIBLE, activity.row_acc_status.getVisibility());
+        assertEquals("TYPE_ACCESSIBILITY_OVERLAY needs no overlay permission row on API 26+",
+                android.view.View.GONE, activity.row_overlay_status.getVisibility());
+        assertEquals(android.view.View.GONE, activity.row_shizuku_status.getVisibility());
+        assertEquals(android.view.View.GONE, activity.row_adb_status.getVisibility());
+    }
+
+    @Test
+    @org.robolectric.annotation.Config(sdk = android.os.Build.VERSION_CODES.N_MR1)
+    public void onPreOreoOverlayStatusRowIsShownForGestureEngine() {
+        appPreferences.setEngineType("gesture");
+        launch();
+
+        assertEquals(android.view.View.VISIBLE, activity.row_acc_status.getVisibility());
+        assertEquals(android.view.View.VISIBLE, activity.row_overlay_status.getVisibility());
+        assertEquals(android.view.View.GONE, activity.row_shizuku_status.getVisibility());
+        assertEquals(android.view.View.GONE, activity.row_adb_status.getVisibility());
+    }
+
+    @Test
+    public void selectingAdbEngineShowsAdbHintAndHidesShizukuRow() {
+        appPreferences.setEngineType("shell");
+        launch();
+
+        assertEquals(android.view.View.VISIBLE, activity.row_acc_status.getVisibility());
+        assertEquals(android.view.View.VISIBLE, activity.row_adb_status.getVisibility());
+        assertEquals(android.view.View.GONE, activity.row_shizuku_status.getVisibility());
+    }
+
+    @Test
+    public void selectingShizukuEngineShowsShizukuStatusAndHidesAdbRow() {
+        appPreferences.setEngineType("shizuku");
+        launch();
+
+        assertEquals(android.view.View.VISIBLE, activity.row_acc_status.getVisibility());
+        assertEquals(android.view.View.VISIBLE, activity.row_shizuku_status.getVisibility());
+        assertEquals(android.view.View.GONE, activity.row_adb_status.getVisibility());
     }
 
     @Test
