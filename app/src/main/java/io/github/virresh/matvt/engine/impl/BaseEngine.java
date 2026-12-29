@@ -17,6 +17,7 @@ import io.github.virresh.matvt.engine.EngineScheduler;
 import io.github.virresh.matvt.engine.FeedbackNotifier;
 import io.github.virresh.matvt.engine.ScreenPoint;
 import io.github.virresh.matvt.helper.AppPreferences;
+import io.github.virresh.matvt.helper.KeyBindingValidator;
 import io.github.virresh.matvt.view.MouseCursorView;
 import io.github.virresh.matvt.view.OverlayView;
 
@@ -269,12 +270,29 @@ public abstract class BaseEngine implements MouseEmulationEngine {
         scrollSpeed = appPreferences.getScrollSpeed();
         isBossKeyDisabled = appPreferences.isBossKeyDisabled();
         isBossKeySetToToggle = appPreferences.isBossKeySetToToggle();
+        int loadedConfirmKey = appPreferences.getConfirmKeyValue();
+        if (loadedConfirmKey <= KeyEvent.KEYCODE_UNKNOWN || KeyBindingValidator.isNavigationKey(loadedConfirmKey)) {
+            Log.w(LOG_TAG, "Stored confirm key " + loadedConfirmKey
+                    + " is invalid or reserved; falling back to default confirm key "
+                    + AppPreferences.DEFAULT_CONFIRM_KEY);
+            confirmKey = AppPreferences.DEFAULT_CONFIRM_KEY;
+        } else {
+            confirmKey = loadedConfirmKey;
+        }
+
         // Deliberately read the raw stored value, not getEffectiveBossKeyValue(). Existing users
         // can hold a custom boss key with CB_OVERRIDE_STAT still false because the old GuiActivity
         // save path evaluated the flag against the previous value; gating on isOverriding() would
         // silently reset their boss key to mute on upgrade.
-        bossKey = appPreferences.getBossKeyValue();
-        confirmKey = appPreferences.getConfirmKeyValue();
+        int loadedBossKey = appPreferences.getBossKeyValue();
+        if (!KeyBindingValidator.isAllowedBossKey(loadedBossKey, confirmKey)) {
+            Log.w(LOG_TAG, "Stored boss key " + loadedBossKey
+                    + " is reserved or conflicts with confirm key " + confirmKey
+                    + "; falling back to default boss key " + AppPreferences.DEFAULT_BOSS_KEY);
+            bossKey = AppPreferences.DEFAULT_BOSS_KEY;
+        } else {
+            bossKey = loadedBossKey;
+        }
         boolean isBordered = appPreferences.getMouseBordered();
 
         mPointerControl.setIsBordered(isBordered);

@@ -161,6 +161,64 @@ public class GuiActivityTest {
         assertFalse(appPreferences.isOverriding());
     }
 
+    @Test
+    public void savingReservedSelectOrDpadKeyAsBossKeyIsRejected() {
+        appPreferences.setBossKeyValue(KeyEvent.KEYCODE_PROG_RED);
+        appPreferences.setOverrideStatus(true);
+        launch();
+
+        int[] blocked = {
+                KeyEvent.KEYCODE_DPAD_CENTER,
+                KeyEvent.KEYCODE_ENTER,
+                KeyEvent.KEYCODE_DPAD_UP,
+                KeyEvent.KEYCODE_DPAD_DOWN,
+                KeyEvent.KEYCODE_DPAD_LEFT,
+                KeyEvent.KEYCODE_DPAD_RIGHT
+        };
+        for (int keyCode : blocked) {
+            activity.et_boss_override.setText(String.valueOf(keyCode));
+            activity.bt_saveBossKeyValue.performClick();
+
+            assertEquals("reserved key " + keyCode + " must not overwrite stored boss key",
+                    KeyEvent.KEYCODE_PROG_RED, appPreferences.getBossKeyValue());
+            assertEquals(String.valueOf(KeyEvent.KEYCODE_PROG_RED),
+                    activity.et_boss_override.getText().toString());
+        }
+    }
+
+    @Test
+    public void savingCurrentConfirmKeyAsBossKeyIsRejected() {
+        appPreferences.setConfirmKeyValue(KeyEvent.KEYCODE_BUTTON_A);
+        appPreferences.setBossKeyValue(KeyEvent.KEYCODE_PROG_RED);
+        launch();
+
+        activity.et_boss_override.setText(String.valueOf(KeyEvent.KEYCODE_BUTTON_A));
+        activity.bt_saveBossKeyValue.performClick();
+
+        assertEquals(KeyEvent.KEYCODE_PROG_RED, appPreferences.getBossKeyValue());
+        assertEquals(String.valueOf(KeyEvent.KEYCODE_PROG_RED),
+                activity.et_boss_override.getText().toString());
+    }
+
+    @Test
+    public void savingDpadOrCurrentBossKeyAsConfirmKeyIsRejected() {
+        appPreferences.setBossKeyValue(KeyEvent.KEYCODE_PROG_RED);
+        appPreferences.setConfirmKeyValue(KeyEvent.KEYCODE_DPAD_CENTER);
+        launch();
+
+        activity.et_confirm_override.setText(String.valueOf(KeyEvent.KEYCODE_DPAD_LEFT));
+        activity.bt_saveConfirmKeyValue.performClick();
+        assertEquals(KeyEvent.KEYCODE_DPAD_CENTER, appPreferences.getConfirmKeyValue());
+        assertEquals(String.valueOf(KeyEvent.KEYCODE_DPAD_CENTER),
+                activity.et_confirm_override.getText().toString());
+
+        activity.et_confirm_override.setText(String.valueOf(KeyEvent.KEYCODE_PROG_RED));
+        activity.bt_saveConfirmKeyValue.performClick();
+        assertEquals(KeyEvent.KEYCODE_DPAD_CENTER, appPreferences.getConfirmKeyValue());
+        assertEquals(String.valueOf(KeyEvent.KEYCODE_DPAD_CENTER),
+                activity.et_confirm_override.getText().toString());
+    }
+
     // -------------------------------------------------------------------- checkboxes
 
     @Test

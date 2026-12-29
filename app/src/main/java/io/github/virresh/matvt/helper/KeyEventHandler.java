@@ -16,11 +16,15 @@ public class KeyEventHandler {
 
     public interface BossKeyCandidateListener {
         void onBossKeyDetected(int keyCode);
+
+        default void onBossKeyRejected(int keyCode) {}
     }
 
     private final AppPreferences appPreferences;
     private final BossKeyCandidateListener listener;
     private boolean awaitingConfirmation = false;
+    private int lastRejectedKeyCode = -1;
+    private long lastRejectedDownTime = -1L;
 
     public KeyEventHandler(@NonNull AppPreferences appPreferences,
                            @NonNull BossKeyCandidateListener listener) {
@@ -31,18 +35,32 @@ public class KeyEventHandler {
     /**
      * Evaluates a key event received while the KeyDetection screen is active.
      * Fires {@link BossKeyCandidateListener#onBossKeyDetected(int)} at most once per hold
-     * when held longer than {@link #LONG_PRESS_THRESHOLD_MS}.
+     * when held longer than {@link #LONG_PRESS_THRESHOLD_MS}, or
+     * {@link BossKeyCandidateListener#onBossKeyRejected(int)} if the held key is reserved.
      *
      * @return true if a new boss key candidate was triggered by this event.
      */
     public boolean handleKeyEvent(@NonNull KeyEvent event) {
+        if (event.getAction() == KeyEvent.ACTION_UP) {
+            lastRejectedKeyCode = -1;
+            lastRejectedDownTime = -1L;
+        }
         if (awaitingConfirmation) {
             return false;
         }
         long holdDurationMs = event.getEventTime() - event.getDownTime();
         if (holdDurationMs > LONG_PRESS_THRESHOLD_MS) {
+            int keyCode = event.getKeyCode();
+            if (!KeyBindingValidator.isAllowedBossKey(keyCode, appPreferences.getConfirmKeyValue())) {
+                if (lastRejectedKeyCode != keyCode || lastRejectedDownTime != event.getDownTime()) {
+                    lastRejectedKeyCode = keyCode;
+                    lastRejectedDownTime = event.getDownTime();
+                    listener.onBossKeyRejected(keyCode);
+                }
+                return false;
+            }
             awaitingConfirmation = true;
-            listener.onBossKeyDetected(event.getKeyCode());
+            listener.onBossKeyDetected(keyCode);
             return true;
         }
         return false;
@@ -50,12 +68,18 @@ public class KeyEventHandler {
 
     /**
      * Persists the confirmed boss key in preferences and resets confirmation state.
+     *
+     * @return true if the key was allowed and saved; false if rejected as reserved.
      */
-    public void confirmBossKey(int keyCode) {
+    public boolean confirmBossKey(int keyCode) {
+        awaitingConfirmation = false;
+        if (!KeyBindingValidator.isAllowedBossKey(keyCode, appPreferences.getConfirmKeyValue())) {
+            return false;
+        }
         appPreferences.setBossKeyDisabled(false);
         appPreferences.setOverrideStatus(keyCode != AppPreferences.DEFAULT_BOSS_KEY);
         appPreferences.setBossKeyValue(keyCode);
-        awaitingConfirmation = false;
+        return true;
     }
 
     /**

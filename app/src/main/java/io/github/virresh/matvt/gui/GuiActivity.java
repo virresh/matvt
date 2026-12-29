@@ -5,7 +5,6 @@ import android.os.Bundle;
 import android.os.CountDownTimer;
 import android.provider.Settings;
 import android.util.Log;
-import android.view.KeyEvent;
 import android.view.View;
 import android.widget.AdapterView;
 import android.widget.ArrayAdapter;
@@ -29,6 +28,7 @@ import io.github.virresh.matvt.engine.MouseEngineRegistry.EngineRequirement;
 import io.github.virresh.matvt.engine.shizuku.ShizukuUserServiceClient;
 import io.github.virresh.matvt.helper.AccessibilityUtils;
 import io.github.virresh.matvt.helper.AppPreferences;
+import io.github.virresh.matvt.helper.KeyBindingValidator;
 import io.github.virresh.matvt.helper.KeyDetection;
 import io.github.virresh.matvt.services.MouseEventService;
 
@@ -121,7 +121,19 @@ public class GuiActivity extends AppCompatActivity {
 
         bt_saveBossKeyValue.setOnClickListener(view -> {
             String dat = et_boss_override.getText().toString().replaceAll("[^0-9]", "");
-            int keyValue = dat.isEmpty() ? KeyEvent.KEYCODE_VOLUME_MUTE : Integer.parseInt(dat);
+            int keyValue;
+            try {
+                keyValue = dat.isEmpty() ? AppPreferences.DEFAULT_BOSS_KEY : Integer.parseInt(dat);
+            } catch (NumberFormatException e) {
+                et_boss_override.setText(String.valueOf(appPreferences.getBossKeyValue()));
+                Toast.makeText(GuiActivity.this, getString(R.string.boss_key_reserved_toast, 0), Toast.LENGTH_SHORT).show();
+                return;
+            }
+            if (!KeyBindingValidator.isAllowedBossKey(keyValue, appPreferences.getConfirmKeyValue())) {
+                et_boss_override.setText(String.valueOf(appPreferences.getBossKeyValue()));
+                Toast.makeText(GuiActivity.this, getString(R.string.boss_key_reserved_toast, keyValue), Toast.LENGTH_SHORT).show();
+                return;
+            }
             appPreferences.setOverrideStatus(keyValue != AppPreferences.DEFAULT_BOSS_KEY);
             appPreferences.setBossKeyValue(keyValue);
             Toast.makeText(GuiActivity.this, "New Boss key is : " + keyValue, Toast.LENGTH_SHORT).show();
@@ -130,7 +142,19 @@ public class GuiActivity extends AppCompatActivity {
 
         bt_saveConfirmKeyValue.setOnClickListener(view -> {
             String dat = et_confirm_override.getText().toString().replaceAll("[^0-9]", "");
-            int keyValue = dat.isEmpty() ? KeyEvent.KEYCODE_DPAD_CENTER : Integer.parseInt(dat);
+            int keyValue;
+            try {
+                keyValue = dat.isEmpty() ? AppPreferences.DEFAULT_CONFIRM_KEY : Integer.parseInt(dat);
+            } catch (NumberFormatException e) {
+                et_confirm_override.setText(String.valueOf(appPreferences.getConfirmKeyValue()));
+                Toast.makeText(GuiActivity.this, getString(R.string.confirm_key_reserved_toast, 0), Toast.LENGTH_SHORT).show();
+                return;
+            }
+            if (!KeyBindingValidator.isAllowedConfirmKey(keyValue, appPreferences.getBossKeyValue())) {
+                et_confirm_override.setText(String.valueOf(appPreferences.getConfirmKeyValue()));
+                Toast.makeText(GuiActivity.this, getString(R.string.confirm_key_reserved_toast, keyValue), Toast.LENGTH_SHORT).show();
+                return;
+            }
             appPreferences.setConfirmKeyValue(keyValue);
             Toast.makeText(GuiActivity.this, "New confirm key is : " + keyValue, Toast.LENGTH_SHORT).show();
             updateFromPreferences();

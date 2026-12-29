@@ -121,6 +121,22 @@ public class KeyDetectionTest {
         assertEquals(String.valueOf(KeyEvent.KEYCODE_PROG_GREEN), pressedKey.getText().toString());
     }
 
+    @Test
+    public void holdingReservedSelectKeyShowsToastInsteadOfConfirmDialog() {
+        KeyEvent longHoldCenter = new KeyEvent(1000L, 2500L, KeyEvent.ACTION_DOWN,
+                KeyEvent.KEYCODE_DPAD_CENTER, 5);
+        Intent intent = new Intent(KeyDetection.ACTION_KEY_EVENT);
+        intent.putExtra(KeyDetection.EXTRA_KEY_EVENT, longHoldCenter);
+        intent.putExtra(KeyDetection.EXTRA_KEY_ACTION, KeyEvent.ACTION_DOWN);
+        send(intent);
+
+        assertEquals("reserved key must not trigger boss-key confirmation dialog",
+                null, org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog());
+        assertEquals(
+                context.getString(R.string.boss_key_reserved_toast, KeyEvent.KEYCODE_DPAD_CENTER),
+                org.robolectric.shadows.ShadowToast.getTextOfLatestToast());
+    }
+
     private void broadcast(int action, int keyCode) {
         Intent intent = new Intent(KeyDetection.ACTION_KEY_EVENT);
         intent.putExtra(KeyDetection.EXTRA_KEY_EVENT, new KeyEvent(action, keyCode));

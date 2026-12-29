@@ -20,6 +20,8 @@
     <string name="yes">YES</string>
     <string name="no">NO</string>
     <string name="new_boss_key_toast">New Boss key is : %1$d</string>
+    <string name="boss_key_reserved_toast">Key %1$d is reserved for navigation or selection and cannot be set as Boss Key</string>
+    <string name="confirm_key_reserved_toast">Key %1$d cannot be set as Confirm Key (conflicts with D-pad or Boss Key)</string>
     <string-array name="mouse_style_arr">
         <item>Dark (default)</item>
         <item>Light</item>

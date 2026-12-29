@@ -11,13 +11,15 @@ import io.github.virresh.matvt.engine.TestKeyEvents;
 
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 /**
- * Unit tests for {@link KeyEventHandler} protecting boss-key long-press detection
- * and duplicate-dialog prevention.
+ * Unit tests for {@link KeyEventHandler} protecting boss-key long-press detection,
+ * soft-brick reserved-key rejection, and duplicate-dialog prevention.
  */
 public class KeyEventHandlerTest {
 
@@ -29,6 +31,7 @@ public class KeyEventHandlerTest {
     @Before
     public void setUp() {
         MockitoAnnotations.openMocks(this);
+        when(mockPreferences.getConfirmKeyValue()).thenReturn(AppPreferences.DEFAULT_CONFIRM_KEY);
         handler = new KeyEventHandler(mockPreferences, mockListener);
     }
 
@@ -60,7 +63,7 @@ public class KeyEventHandlerTest {
 
     @Test
     public void confirmBossKeyUpdatesPreferencesCorrectly() {
-        handler.confirmBossKey(KeyEvent.KEYCODE_MENU);
+        assertTrue(handler.confirmBossKey(KeyEvent.KEYCODE_MENU));
 
         verify(mockPreferences).setBossKeyDisabled(false);
         verify(mockPreferences).setOverrideStatus(true);
@@ -70,10 +73,54 @@ public class KeyEventHandlerTest {
 
     @Test
     public void confirmDefaultMuteKeyClearsOverrideFlag() {
-        handler.confirmBossKey(AppPreferences.DEFAULT_BOSS_KEY);
+        assertTrue(handler.confirmBossKey(AppPreferences.DEFAULT_BOSS_KEY));
 
         verify(mockPreferences).setBossKeyDisabled(false);
         verify(mockPreferences).setOverrideStatus(false);
         verify(mockPreferences).setBossKeyValue(AppPreferences.DEFAULT_BOSS_KEY);
+    }
+
+    @Test
+    public void longPressingReservedKeysIsRejectedOncePerHold() {
+        int[] reservedKeys = {
+                KeyEvent.KEYCODE_DPAD_CENTER,
+                KeyEvent.KEYCODE_ENTER,
+                KeyEvent.KEYCODE_NUMPAD_ENTER,
+                KeyEvent.KEYCODE_DPAD_UP,
+                KeyEvent.KEYCODE_DPAD_DOWN,
+                KeyEvent.KEYCODE_DPAD_LEFT,
+                KeyEvent.KEYCODE_DPAD_RIGHT
+        };
+
+        long downTime = 1000L;
+        for (int keyCode : reservedKeys) {
+            KeyEvent hold1 = TestKeyEvents.create(KeyEvent.ACTION_DOWN, keyCode, 5, downTime, downTime + 1100L);
+            KeyEvent hold2 = TestKeyEvents.create(KeyEvent.ACTION_DOWN, keyCode, 6, downTime, downTime + 1200L);
+            assertFalse(handler.handleKeyEvent(hold1));
+            assertFalse(handler.handleKeyEvent(hold2));
+            assertFalse(handler.isAwaitingConfirmation());
+            verify(mockListener, times(1)).onBossKeyRejected(keyCode);
+            handler.handleKeyEvent(TestKeyEvents.create(KeyEvent.ACTION_UP, keyCode, 0, downTime, downTime + 1300L));
+            downTime += 2000L;
+        }
+        verify(mockListener, never()).onBossKeyDetected(anyInt());
+    }
+
+    @Test
+    public void longPressingCurrentCustomConfirmKeyIsRejected() {
+        when(mockPreferences.getConfirmKeyValue()).thenReturn(KeyEvent.KEYCODE_BUTTON_A);
+        KeyEvent hold = TestKeyEvents.create(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_BUTTON_A, 5, 1000L, 2100L);
+
+        assertFalse(handler.handleKeyEvent(hold));
+        assertFalse(handler.isAwaitingConfirmation());
+        verify(mockListener, never()).onBossKeyDetected(anyInt());
+        verify(mockListener, times(1)).onBossKeyRejected(KeyEvent.KEYCODE_BUTTON_A);
+    }
+
+    @Test
+    public void confirmBossKeyRefusesToPersistReservedKey() {
+        assertFalse(handler.confirmBossKey(KeyEvent.KEYCODE_DPAD_CENTER));
+        assertFalse(handler.confirmBossKey(KeyEvent.KEYCODE_DPAD_UP));
+        verify(mockPreferences, never()).setBossKeyValue(anyInt());
     }
 }

@@ -29,6 +29,7 @@ public class KeyDetection extends AppCompatActivity {
     private TextView textView;
     private KeyEventHandler keyEventHandler;
     private AlertDialog activeDialog;
+    private Toast activeToast;
 
     public static boolean isActive() {
         return detectionActive;
@@ -60,7 +61,17 @@ public class KeyDetection extends AppCompatActivity {
         setContentView(R.layout.activity_key_detection);
         textView = findViewById(R.id.pressed_key);
         AppPreferences appPreferences = new AppPreferences(this);
-        keyEventHandler = new KeyEventHandler(appPreferences, this::showChangeBossKeyDialog);
+        keyEventHandler = new KeyEventHandler(appPreferences, new KeyEventHandler.BossKeyCandidateListener() {
+            @Override
+            public void onBossKeyDetected(int keyCode) {
+                showChangeBossKeyDialog(keyCode);
+            }
+
+            @Override
+            public void onBossKeyRejected(int keyCode) {
+                showToast(getString(R.string.boss_key_reserved_toast, keyCode));
+            }
+        });
     }
 
     @Override
@@ -88,6 +99,14 @@ public class KeyDetection extends AppCompatActivity {
         super.onDestroy();
     }
 
+    private void showToast(String message) {
+        if (activeToast != null) {
+            activeToast.cancel();
+        }
+        activeToast = Toast.makeText(this, message, Toast.LENGTH_SHORT);
+        activeToast.show();
+    }
+
     private void showChangeBossKeyDialog(int keyCode) {
         if (isFinishing() || isDestroyed()) {
             keyEventHandler.cancelPendingConfirmation();
@@ -97,12 +116,16 @@ public class KeyDetection extends AppCompatActivity {
         builder.setTitle(R.string.confirm_changes_title);
         builder.setMessage(getString(R.string.confirm_set_boss_key_message, keyCode));
         builder.setPositiveButton(R.string.yes, (dialogInterface, i) -> {
-            keyEventHandler.confirmBossKey(keyCode);
+            if (!keyEventHandler.confirmBossKey(keyCode)) {
+                showToast(getString(R.string.boss_key_reserved_toast, keyCode));
+                dialogInterface.dismiss();
+                return;
+            }
             MouseEventService service = MouseEventService.getInstance();
             if (service != null) {
                 service.updatePreferences();
             }
-            Toast.makeText(this, getString(R.string.new_boss_key_toast, keyCode), Toast.LENGTH_SHORT).show();
+            showToast(getString(R.string.new_boss_key_toast, keyCode));
             dialogInterface.dismiss();
             finish();
         });
