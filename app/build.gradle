@@ -34,6 +34,12 @@ android {
         unitTests {
             returnDefaultValues = true
             includeAndroidResources = true
+            all {
+                def roboRepoUrl = System.getProperty('robolectric.dependency.repo.url')
+                if (roboRepoUrl) {
+                    systemProperty 'robolectric.dependency.repo.url', roboRepoUrl
+                }
+            }
         }
     }
     namespace 'io.github.virresh.matvt'
