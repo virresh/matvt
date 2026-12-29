@@ -123,4 +123,40 @@ public class KeyEventHandlerTest {
         assertFalse(handler.confirmBossKey(KeyEvent.KEYCODE_DPAD_UP));
         verify(mockPreferences, never()).setBossKeyValue(anyInt());
     }
+
+    @Test
+    public void longPressingUnknownKeyWithScanCodeTriggersScanCodeCandidate() {
+        KeyEvent hold1 = TestKeyEvents.createWithScanCode(
+                KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_UNKNOWN, 377, 5, 1000L, 2100L);
+        KeyEvent hold2 = TestKeyEvents.createWithScanCode(
+                KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_UNKNOWN, 377, 6, 1000L, 2200L);
+
+        assertTrue(handler.handleKeyEvent(hold1));
+        assertTrue(handler.isAwaitingConfirmation());
+        assertFalse(handler.handleKeyEvent(hold2));
+        verify(mockListener, times(1)).onBossKeyScanCodeDetected(377);
+        verify(mockListener, never()).onBossKeyDetected(anyInt());
+    }
+
+    @Test
+    public void longPressingUnknownKeyWithoutScanCodeIsRejected() {
+        KeyEvent hold = TestKeyEvents.createWithScanCode(
+                KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_UNKNOWN, 0, 5, 1000L, 2100L);
+
+        assertFalse(handler.handleKeyEvent(hold));
+        assertFalse(handler.isAwaitingConfirmation());
+        verify(mockListener, never()).onBossKeyScanCodeDetected(anyInt());
+        verify(mockListener, times(1)).onBossKeyRejected(KeyEvent.KEYCODE_UNKNOWN);
+    }
+
+    @Test
+    public void confirmBossKeyScanCodeUpdatesPreferencesAndRejectsZero() {
+        assertTrue(handler.confirmBossKeyScanCode(377));
+        verify(mockPreferences).setBossKeyDisabled(false);
+        verify(mockPreferences).setBossKeyScanCode(377);
+        assertFalse(handler.isAwaitingConfirmation());
+
+        assertFalse(handler.confirmBossKeyScanCode(0));
+        verify(mockPreferences, never()).setBossKeyScanCode(0);
+    }
 }

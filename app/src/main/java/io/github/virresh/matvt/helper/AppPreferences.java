@@ -22,12 +22,15 @@ public class AppPreferences {
     public static final String PREF_KEY_CB_BEHAVIOUR_BOSSKEY = "CB_BEHAVIOUR_BOSSKEY";
     public static final String PREF_KEY_ENGINE_TYPE = "ENGINE_TYPE";
     public static final String PREF_KEY_CONFIRM_KEY = "CONFIRM_KEY";
+    public static final String PREF_KEY_BOSS_KEY_SCAN_CODE = "BOSS_KEY_SCAN_CODE";
 
     public static final String DEFAULT_MOUSE_ICON = "Default";
     public static final int DEFAULT_MOUSE_SIZE = 1;
     public static final int DEFAULT_SCROLL_SPEED = 4;
     public static final int DEFAULT_BOSS_KEY = KeyEvent.KEYCODE_VOLUME_MUTE;
     public static final int DEFAULT_CONFIRM_KEY = KeyEvent.KEYCODE_DPAD_CENTER;
+    public static final int NO_SCAN_CODE = 0;
+    public static final String SCAN_CODE_PREFIX = "SC:";
 
     private final SharedPreferences sharedPreferences;
     private final boolean defaultHideToasts;
@@ -66,7 +69,40 @@ public class AppPreferences {
     }
 
     public void setBossKeyValue(int val) {
-        sharedPreferences.edit().putInt(PREF_KEY_CB_OVERRIDE_VAL, val).apply();
+        sharedPreferences.edit()
+                .putInt(PREF_KEY_CB_OVERRIDE_VAL, val)
+                .putInt(PREF_KEY_BOSS_KEY_SCAN_CODE, NO_SCAN_CODE)
+                .apply();
+    }
+
+    public int getBossKeyScanCode() {
+        return sharedPreferences.getInt(PREF_KEY_BOSS_KEY_SCAN_CODE, NO_SCAN_CODE);
+    }
+
+    public void setBossKeyScanCode(int scanCode) {
+        if (scanCode > NO_SCAN_CODE) {
+            sharedPreferences.edit()
+                    .putInt(PREF_KEY_CB_OVERRIDE_VAL, KeyEvent.KEYCODE_UNKNOWN)
+                    .putInt(PREF_KEY_BOSS_KEY_SCAN_CODE, scanCode)
+                    .putBoolean(PREF_KEY_CB_OVERRIDE_STAT, true)
+                    .apply();
+        } else {
+            sharedPreferences.edit()
+                    .putInt(PREF_KEY_BOSS_KEY_SCAN_CODE, NO_SCAN_CODE)
+                    .apply();
+        }
+    }
+
+    public boolean hasBossKeyScanCode() {
+        return getBossKeyValue() == KeyEvent.KEYCODE_UNKNOWN && getBossKeyScanCode() > NO_SCAN_CODE;
+    }
+
+    @NonNull
+    public String formatBossKeyDisplay() {
+        if (hasBossKeyScanCode()) {
+            return SCAN_CODE_PREFIX + getBossKeyScanCode();
+        }
+        return String.valueOf(getBossKeyValue());
     }
 
     public String getMouseIconPref() {

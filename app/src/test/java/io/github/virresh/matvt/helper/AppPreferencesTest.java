@@ -218,4 +218,25 @@ public class AppPreferencesTest {
         assertTrue(prefs.isBossKeySetToToggle());
         assertTrue(prefs.isHideToastOptionEnabled());
     }
+
+    @Test
+    public void scanCodeBossKeyRoundTripsAndClearsWhenKeyCodeIsSet() {
+        assertEquals(AppPreferences.NO_SCAN_CODE, prefs.getBossKeyScanCode());
+        assertFalse(prefs.hasBossKeyScanCode());
+        assertEquals(String.valueOf(KeyEvent.KEYCODE_VOLUME_MUTE), prefs.formatBossKeyDisplay());
+
+        prefs.setBossKeyScanCode(377);
+        assertEquals(KeyEvent.KEYCODE_UNKNOWN, prefs.getBossKeyValue());
+        assertEquals(377, prefs.getBossKeyScanCode());
+        assertTrue(prefs.isOverriding());
+        assertTrue(prefs.hasBossKeyScanCode());
+        assertEquals("SC:377", prefs.formatBossKeyDisplay());
+
+        // Switching back to a standard keycode clears the stored scanCode automatically
+        prefs.setBossKeyValue(KeyEvent.KEYCODE_PROG_RED);
+        assertEquals(KeyEvent.KEYCODE_PROG_RED, prefs.getBossKeyValue());
+        assertEquals(AppPreferences.NO_SCAN_CODE, prefs.getBossKeyScanCode());
+        assertFalse(prefs.hasBossKeyScanCode());
+        assertEquals(String.valueOf(KeyEvent.KEYCODE_PROG_RED), prefs.formatBossKeyDisplay());
+    }
 }

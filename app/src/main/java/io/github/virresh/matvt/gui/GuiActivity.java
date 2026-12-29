@@ -120,17 +120,38 @@ public class GuiActivity extends AppCompatActivity {
         checkValues(iconStyleSpinnerAdapter, engineRegistry, engineDescriptors);
 
         bt_saveBossKeyValue.setOnClickListener(view -> {
-            String dat = et_boss_override.getText().toString().replaceAll("[^0-9]", "");
+            String raw = et_boss_override.getText().toString().trim();
+            if (raw.toUpperCase(java.util.Locale.US).startsWith(AppPreferences.SCAN_CODE_PREFIX)) {
+                String scanDigits = raw.substring(AppPreferences.SCAN_CODE_PREFIX.length())
+                        .replaceAll("[^0-9]", "");
+                int scanCode;
+                try {
+                    scanCode = scanDigits.isEmpty() ? AppPreferences.NO_SCAN_CODE : Integer.parseInt(scanDigits);
+                } catch (NumberFormatException e) {
+                    scanCode = AppPreferences.NO_SCAN_CODE;
+                }
+                if (!KeyBindingValidator.isAllowedBossKeyScanCode(scanCode)) {
+                    et_boss_override.setText(appPreferences.formatBossKeyDisplay());
+                    Toast.makeText(GuiActivity.this, getString(R.string.boss_key_reserved_toast, 0), Toast.LENGTH_SHORT).show();
+                    return;
+                }
+                appPreferences.setBossKeyScanCode(scanCode);
+                et_boss_override.setText(appPreferences.formatBossKeyDisplay());
+                Toast.makeText(GuiActivity.this, getString(R.string.new_boss_key_scancode_toast, scanCode), Toast.LENGTH_SHORT).show();
+                updateFromPreferences();
+                return;
+            }
+            String dat = raw.replaceAll("[^0-9]", "");
             int keyValue;
             try {
                 keyValue = dat.isEmpty() ? AppPreferences.DEFAULT_BOSS_KEY : Integer.parseInt(dat);
             } catch (NumberFormatException e) {
-                et_boss_override.setText(String.valueOf(appPreferences.getBossKeyValue()));
+                et_boss_override.setText(appPreferences.formatBossKeyDisplay());
                 Toast.makeText(GuiActivity.this, getString(R.string.boss_key_reserved_toast, 0), Toast.LENGTH_SHORT).show();
                 return;
             }
             if (!KeyBindingValidator.isAllowedBossKey(keyValue, appPreferences.getConfirmKeyValue())) {
-                et_boss_override.setText(String.valueOf(appPreferences.getBossKeyValue()));
+                et_boss_override.setText(appPreferences.formatBossKeyDisplay());
                 Toast.makeText(GuiActivity.this, getString(R.string.boss_key_reserved_toast, keyValue), Toast.LENGTH_SHORT).show();
                 return;
             }
@@ -251,7 +272,7 @@ public class GuiActivity extends AppCompatActivity {
     private void checkValues(IconStyleSpinnerAdapter adapter,
                              MouseEngineRegistry engineRegistry,
                              List<EngineDescriptor> availableDescriptors) {
-        et_boss_override.setText(String.valueOf(appPreferences.getBossKeyValue()));
+        et_boss_override.setText(appPreferences.formatBossKeyDisplay());
         et_confirm_override.setText(String.valueOf(appPreferences.getConfirmKeyValue()));
 
         String iconStyle = appPreferences.getMouseIconPref();
@@ -384,7 +405,7 @@ public class GuiActivity extends AppCompatActivity {
         checkServiceStatus();
 
         if (et_boss_override != null) {
-            et_boss_override.setText(String.valueOf(appPreferences.getBossKeyValue()));
+            et_boss_override.setText(appPreferences.formatBossKeyDisplay());
         }
         if (et_confirm_override != null) {
             et_confirm_override.setText(String.valueOf(appPreferences.getConfirmKeyValue()));

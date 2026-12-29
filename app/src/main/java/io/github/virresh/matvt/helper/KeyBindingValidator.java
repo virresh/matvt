@@ -62,6 +62,26 @@ public final class KeyBindingValidator {
     }
 
     /**
+     * Returns true if a {@link KeyEvent#KEYCODE_UNKNOWN} button can be bound via its hardware
+     * {@code scanCode}.
+     */
+    public static boolean isAllowedBossKeyScanCode(int scanCode) {
+        return scanCode > AppPreferences.NO_SCAN_CODE;
+    }
+
+    /**
+     * Returns true if the ({@code keyCode}, {@code scanCode}) pair is safe to bind as a boss key.
+     * Supports {@link KeyEvent#KEYCODE_UNKNOWN} vendor shortcut buttons when they report a valid
+     * positive {@code scanCode}.
+     */
+    public static boolean isAllowedBossKey(int keyCode, int scanCode, int currentConfirmKey) {
+        if (keyCode == KeyEvent.KEYCODE_UNKNOWN) {
+            return isAllowedBossKeyScanCode(scanCode);
+        }
+        return isAllowedBossKey(keyCode, currentConfirmKey);
+    }
+
+    /**
      * Returns true if {@code keyCode} is safe to use as a confirm key given the current boss key.
      */
     public static boolean isAllowedConfirmKey(int keyCode, int currentBossKey) {

@@ -219,6 +219,34 @@ public class GuiActivityTest {
                 activity.et_confirm_override.getText().toString());
     }
 
+    @Test
+    public void scanCodeBossKeyIsPrefilledSavedAndClearedWhenSwitchingToKeyCode() {
+        appPreferences.setBossKeyScanCode(377);
+        launch();
+
+        assertEquals("SC:377", activity.et_boss_override.getText().toString());
+
+        // Saving a lowercase sc: entry stores the new scanCode
+        activity.et_boss_override.setText("sc:402");
+        activity.bt_saveBossKeyValue.performClick();
+        assertEquals(402, appPreferences.getBossKeyScanCode());
+        assertTrue(appPreferences.hasBossKeyScanCode());
+        assertEquals("SC:402", activity.et_boss_override.getText().toString());
+
+        // Invalid SC:0 is rejected and restores SC:402
+        activity.et_boss_override.setText("SC:0");
+        activity.bt_saveBossKeyValue.performClick();
+        assertEquals(402, appPreferences.getBossKeyScanCode());
+        assertEquals("SC:402", activity.et_boss_override.getText().toString());
+
+        // Switching back to a regular keyCode clears scanCode
+        activity.et_boss_override.setText(String.valueOf(KeyEvent.KEYCODE_PROG_RED));
+        activity.bt_saveBossKeyValue.performClick();
+        assertEquals(KeyEvent.KEYCODE_PROG_RED, appPreferences.getBossKeyValue());
+        assertEquals(AppPreferences.NO_SCAN_CODE, appPreferences.getBossKeyScanCode());
+        assertFalse(appPreferences.hasBossKeyScanCode());
+    }
+
     // -------------------------------------------------------------------- checkboxes
 
     @Test

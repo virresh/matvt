@@ -360,7 +360,7 @@
                 android:layout_weight="0.20"
                 android:buttonTint="@color/white"
                 android:hint="(Default: 164)"
-                android:inputType="number"
+                android:inputType="textNoSuggestions"
                 android:nextFocusRight="@id/bt_detect"
                 android:textAlignment="center"
                 android:textColor="@color/white"

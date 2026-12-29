@@ -137,6 +137,35 @@ public class KeyDetectionTest {
                 org.robolectric.shadows.ShadowToast.getTextOfLatestToast());
     }
 
+    @Test
+    public void unknownKeyCodeWithScanCodeDisplaysScanCodeAndConfirmsViaDialog() {
+        KeyEvent shortPress = new KeyEvent(1000L, 1050L, KeyEvent.ACTION_DOWN,
+                KeyEvent.KEYCODE_UNKNOWN, 0, 0, 0, 377);
+        Intent pressIntent = new Intent(KeyDetection.ACTION_KEY_EVENT);
+        pressIntent.putExtra(KeyDetection.EXTRA_KEY_EVENT, shortPress);
+        pressIntent.putExtra(KeyDetection.EXTRA_KEY_ACTION, KeyEvent.ACTION_DOWN);
+        send(pressIntent);
+
+        assertEquals("SC:377", pressedKey.getText().toString());
+
+        KeyEvent longHold = new KeyEvent(1000L, 2500L, KeyEvent.ACTION_DOWN,
+                KeyEvent.KEYCODE_UNKNOWN, 5, 0, 0, 377);
+        Intent holdIntent = new Intent(KeyDetection.ACTION_KEY_EVENT);
+        holdIntent.putExtra(KeyDetection.EXTRA_KEY_EVENT, longHold);
+        holdIntent.putExtra(KeyDetection.EXTRA_KEY_ACTION, KeyEvent.ACTION_DOWN);
+        send(holdIntent);
+
+        android.app.AlertDialog dialog = org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog();
+        org.junit.Assert.assertNotNull("scan-code boss key should open confirmation dialog", dialog);
+        dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).performClick();
+        shadowOf(Looper.getMainLooper()).idle();
+
+        AppPreferences prefs = new AppPreferences(context);
+        assertEquals(KeyEvent.KEYCODE_UNKNOWN, prefs.getBossKeyValue());
+        assertEquals(377, prefs.getBossKeyScanCode());
+        org.junit.Assert.assertTrue(prefs.hasBossKeyScanCode());
+    }
+
     private void broadcast(int action, int keyCode) {
         Intent intent = new Intent(KeyDetection.ACTION_KEY_EVENT);
         intent.putExtra(KeyDetection.EXTRA_KEY_EVENT, new KeyEvent(action, keyCode));

@@ -70,6 +70,7 @@ public abstract class BaseEngine implements MouseEmulationEngine {
 
     protected int momentumStack = 0;
     public int bossKey = KeyEvent.KEYCODE_VOLUME_MUTE;
+    public int bossKeyScanCode = AppPreferences.NO_SCAN_CODE;
     public int confirmKey = KeyEvent.KEYCODE_DPAD_CENTER;
     protected int scrollSpeed = 4;
     public boolean isBossKeyDisabled = false;
@@ -285,13 +286,20 @@ public abstract class BaseEngine implements MouseEmulationEngine {
         // save path evaluated the flag against the previous value; gating on isOverriding() would
         // silently reset their boss key to mute on upgrade.
         int loadedBossKey = appPreferences.getBossKeyValue();
-        if (!KeyBindingValidator.isAllowedBossKey(loadedBossKey, confirmKey)) {
+        int loadedBossScanCode = appPreferences.getBossKeyScanCode();
+        if (loadedBossKey == KeyEvent.KEYCODE_UNKNOWN
+                && KeyBindingValidator.isAllowedBossKeyScanCode(loadedBossScanCode)) {
+            bossKey = KeyEvent.KEYCODE_UNKNOWN;
+            bossKeyScanCode = loadedBossScanCode;
+        } else if (KeyBindingValidator.isAllowedBossKey(loadedBossKey, confirmKey)) {
+            bossKey = loadedBossKey;
+            bossKeyScanCode = AppPreferences.NO_SCAN_CODE;
+        } else {
             Log.w(LOG_TAG, "Stored boss key " + loadedBossKey
                     + " is reserved or conflicts with confirm key " + confirmKey
                     + "; falling back to default boss key " + AppPreferences.DEFAULT_BOSS_KEY);
             bossKey = AppPreferences.DEFAULT_BOSS_KEY;
-        } else {
-            bossKey = loadedBossKey;
+            bossKeyScanCode = AppPreferences.NO_SCAN_CODE;
         }
         boolean isBordered = appPreferences.getMouseBordered();
 
@@ -303,6 +311,7 @@ public abstract class BaseEngine implements MouseEmulationEngine {
         Log.i(LOG_TAG, "Configuration -- Boss Key Toggleable " + isBossKeySetToToggle);
         Log.i(LOG_TAG, "Configuration -- Is Bordered " + isBordered);
         Log.i(LOG_TAG, "Configuration -- Boss Key value " + bossKey);
+        Log.i(LOG_TAG, "Configuration -- Boss Key scanCode " + bossKeyScanCode);
         Log.i(LOG_TAG, "Configuration -- Confirm Key value " + confirmKey);
 
         onPreferencesUpdated(appPreferences);
@@ -471,13 +480,27 @@ public abstract class BaseEngine implements MouseEmulationEngine {
         bossKeyToggled = false;
     }
 
+    /**
+     * Returns true if {@code keyEvent} matches the configured boss key (either by standard
+     * {@code keyCode}, or by {@code scanCode} when bound to a {@link KeyEvent#KEYCODE_UNKNOWN}
+     * vendor shortcut button).
+     */
+    protected boolean isBossKeyEvent(@NonNull KeyEvent keyEvent) {
+        int keyCode = keyEvent.getKeyCode();
+        if (bossKey == KeyEvent.KEYCODE_UNKNOWN && bossKeyScanCode > AppPreferences.NO_SCAN_CODE) {
+            return keyCode == KeyEvent.KEYCODE_UNKNOWN
+                    && keyEvent.getScanCode() == bossKeyScanCode;
+        }
+        return keyCode != KeyEvent.KEYCODE_UNKNOWN && keyCode == bossKey;
+    }
+
     @Override
     public boolean perform(@NonNull KeyEvent keyEvent) {
         int keyCode = keyEvent.getKeyCode();
         int action = keyEvent.getAction();
 
         // Boss key handling
-        if (keyCode == bossKey) {
+        if (isBossKeyEvent(keyEvent)) {
             return handleBossKey(keyEvent);
         }
 

@@ -17,6 +17,8 @@ public class KeyEventHandler {
     public interface BossKeyCandidateListener {
         void onBossKeyDetected(int keyCode);
 
+        default void onBossKeyScanCodeDetected(int scanCode) {}
+
         default void onBossKeyRejected(int keyCode) {}
     }
 
@@ -34,8 +36,10 @@ public class KeyEventHandler {
 
     /**
      * Evaluates a key event received while the KeyDetection screen is active.
-     * Fires {@link BossKeyCandidateListener#onBossKeyDetected(int)} at most once per hold
-     * when held longer than {@link #LONG_PRESS_THRESHOLD_MS}, or
+     * Fires {@link BossKeyCandidateListener#onBossKeyDetected(int)} (or
+     * {@link BossKeyCandidateListener#onBossKeyScanCodeDetected(int)} for
+     * {@link KeyEvent#KEYCODE_UNKNOWN} keys that report a positive scan code) at most once per
+     * hold when held longer than {@link #LONG_PRESS_THRESHOLD_MS}, or
      * {@link BossKeyCandidateListener#onBossKeyRejected(int)} if the held key is reserved.
      *
      * @return true if a new boss key candidate was triggered by this event.
@@ -51,12 +55,18 @@ public class KeyEventHandler {
         long holdDurationMs = event.getEventTime() - event.getDownTime();
         if (holdDurationMs > LONG_PRESS_THRESHOLD_MS) {
             int keyCode = event.getKeyCode();
-            if (!KeyBindingValidator.isAllowedBossKey(keyCode, appPreferences.getConfirmKeyValue())) {
-                if (lastRejectedKeyCode != keyCode || lastRejectedDownTime != event.getDownTime()) {
-                    lastRejectedKeyCode = keyCode;
-                    lastRejectedDownTime = event.getDownTime();
-                    listener.onBossKeyRejected(keyCode);
+            int scanCode = event.getScanCode();
+            if (keyCode == KeyEvent.KEYCODE_UNKNOWN) {
+                if (KeyBindingValidator.isAllowedBossKeyScanCode(scanCode)) {
+                    awaitingConfirmation = true;
+                    listener.onBossKeyScanCodeDetected(scanCode);
+                    return true;
                 }
+                notifyRejectedOnce(keyCode, event.getDownTime());
+                return false;
+            }
+            if (!KeyBindingValidator.isAllowedBossKey(keyCode, appPreferences.getConfirmKeyValue())) {
+                notifyRejectedOnce(keyCode, event.getDownTime());
                 return false;
             }
             awaitingConfirmation = true;
@@ -64,6 +74,14 @@ public class KeyEventHandler {
             return true;
         }
         return false;
+    }
+
+    private void notifyRejectedOnce(int keyCode, long downTime) {
+        if (lastRejectedKeyCode != keyCode || lastRejectedDownTime != downTime) {
+            lastRejectedKeyCode = keyCode;
+            lastRejectedDownTime = downTime;
+            listener.onBossKeyRejected(keyCode);
+        }
     }
 
     /**
@@ -79,6 +97,22 @@ public class KeyEventHandler {
         appPreferences.setBossKeyDisabled(false);
         appPreferences.setOverrideStatus(keyCode != AppPreferences.DEFAULT_BOSS_KEY);
         appPreferences.setBossKeyValue(keyCode);
+        return true;
+    }
+
+    /**
+     * Persists a scan-code-based boss key for {@link KeyEvent#KEYCODE_UNKNOWN} buttons and resets
+     * confirmation state.
+     *
+     * @return true if the scan code was valid and saved; false otherwise.
+     */
+    public boolean confirmBossKeyScanCode(int scanCode) {
+        awaitingConfirmation = false;
+        if (!KeyBindingValidator.isAllowedBossKeyScanCode(scanCode)) {
+            return false;
+        }
+        appPreferences.setBossKeyDisabled(false);
+        appPreferences.setBossKeyScanCode(scanCode);
         return true;
     }
 

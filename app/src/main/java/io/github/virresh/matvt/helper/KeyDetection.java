@@ -47,7 +47,12 @@ public class KeyDetection extends AppCompatActivity {
                 return;
             }
             if (action == KeyEvent.ACTION_DOWN) {
-                textView.setText(String.valueOf(event.getKeyCode()));
+                if (event.getKeyCode() == KeyEvent.KEYCODE_UNKNOWN
+                        && event.getScanCode() > AppPreferences.NO_SCAN_CODE) {
+                    textView.setText(AppPreferences.SCAN_CODE_PREFIX + event.getScanCode());
+                } else {
+                    textView.setText(String.valueOf(event.getKeyCode()));
+                }
             } else if (action == KeyEvent.ACTION_UP) {
                 textView.setText(" ");
             }
@@ -65,6 +70,11 @@ public class KeyDetection extends AppCompatActivity {
             @Override
             public void onBossKeyDetected(int keyCode) {
                 showChangeBossKeyDialog(keyCode);
+            }
+
+            @Override
+            public void onBossKeyScanCodeDetected(int scanCode) {
+                showChangeBossKeyScanCodeDialog(scanCode);
             }
 
             @Override
@@ -126,6 +136,37 @@ public class KeyDetection extends AppCompatActivity {
                 service.updatePreferences();
             }
             showToast(getString(R.string.new_boss_key_toast, keyCode));
+            dialogInterface.dismiss();
+            finish();
+        });
+        builder.setNegativeButton(R.string.no, (dialog, whichButton) -> {
+            keyEventHandler.cancelPendingConfirmation();
+            dialog.dismiss();
+        });
+        builder.setOnCancelListener(dialog -> keyEventHandler.cancelPendingConfirmation());
+        activeDialog = builder.create();
+        activeDialog.show();
+    }
+
+    private void showChangeBossKeyScanCodeDialog(int scanCode) {
+        if (isFinishing() || isDestroyed()) {
+            keyEventHandler.cancelPendingConfirmation();
+            return;
+        }
+        AlertDialog.Builder builder = new AlertDialog.Builder(this, R.style.Wolf_Alert_Disp);
+        builder.setTitle(R.string.confirm_changes_title);
+        builder.setMessage(getString(R.string.confirm_set_boss_key_scancode_message, scanCode));
+        builder.setPositiveButton(R.string.yes, (dialogInterface, i) -> {
+            if (!keyEventHandler.confirmBossKeyScanCode(scanCode)) {
+                showToast(getString(R.string.boss_key_reserved_toast, KeyEvent.KEYCODE_UNKNOWN));
+                dialogInterface.dismiss();
+                return;
+            }
+            MouseEventService service = MouseEventService.getInstance();
+            if (service != null) {
+                service.updatePreferences();
+            }
+            showToast(getString(R.string.new_boss_key_scancode_toast, scanCode));
             dialogInterface.dismiss();
             finish();
         });

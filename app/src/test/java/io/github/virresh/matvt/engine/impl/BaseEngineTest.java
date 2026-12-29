@@ -480,4 +480,51 @@ public class BaseEngineTest {
         assertEquals(AppPreferences.DEFAULT_BOSS_KEY, engine.bossKey);
         assertFalse(engine.perform(TestKeyEvents.keyDown(KeyEvent.KEYCODE_BUTTON_A)));
     }
+
+    @Test
+    public void scanCodeBossKeyMatchesUnknownKeyEventsByScanCodeOnly() {
+        when(mockPreferences.getBossKeyValue()).thenReturn(KeyEvent.KEYCODE_UNKNOWN);
+        when(mockPreferences.getBossKeyScanCode()).thenReturn(377);
+        when(mockPreferences.isBossKeySetToToggle()).thenReturn(true);
+        engine.updateFromPreferences();
+
+        assertEquals(KeyEvent.KEYCODE_UNKNOWN, engine.bossKey);
+        assertEquals(377, engine.bossKeyScanCode);
+
+        // Different scanCode with KEYCODE_UNKNOWN must not trigger
+        assertFalse(engine.perform(TestKeyEvents.keyDownScanCode(402)));
+        assertEquals(BaseEngine.OperatingMode.DPAD, engine.getOperatingMode());
+
+        // Normal keyCode with the same scanCode must not trigger
+        assertFalse(engine.perform(TestKeyEvents.createWithScanCode(
+                KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MENU, 377, 0, 0L, 0L)));
+        assertEquals(BaseEngine.OperatingMode.DPAD, engine.getOperatingMode());
+
+        // Matching KEYCODE_UNKNOWN + scanCode 377 cycles modes
+        assertTrue(engine.perform(TestKeyEvents.keyDownScanCode(377)));
+        assertEquals(BaseEngine.OperatingMode.MOUSE, engine.getOperatingMode());
+        assertTrue(engine.perform(TestKeyEvents.keyUpScanCode(377)));
+
+        scheduler.advanceBy(BaseEngine.BOSS_KEY_REPEAT_GAP_MS * 2);
+        assertTrue(engine.perform(TestKeyEvents.keyDownScanCode(377)));
+        assertEquals(BaseEngine.OperatingMode.SCROLL, engine.getOperatingMode());
+        assertTrue(engine.perform(TestKeyEvents.keyUpScanCode(377)));
+    }
+
+    @Test
+    public void scanCodeBossKeySupportsLongPressMode() {
+        when(mockPreferences.getBossKeyValue()).thenReturn(KeyEvent.KEYCODE_UNKNOWN);
+        when(mockPreferences.getBossKeyScanCode()).thenReturn(705);
+        when(mockPreferences.isBossKeySetToToggle()).thenReturn(false);
+        engine.updateFromPreferences();
+
+        scheduler.advanceBy(1000L);
+        long t0 = scheduler.nowMs();
+        assertTrue(engine.perform(TestKeyEvents.createWithScanCode(
+                KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_UNKNOWN, 705, 0, t0, t0)));
+        scheduler.advanceBy(BaseEngine.BOSS_KEY_LONG_PRESS_MS);
+        assertEquals(BaseEngine.OperatingMode.MOUSE, engine.getOperatingMode());
+        assertTrue(engine.perform(TestKeyEvents.createWithScanCode(
+                KeyEvent.ACTION_UP, KeyEvent.KEYCODE_UNKNOWN, 705, 0, t0, t0 + BaseEngine.BOSS_KEY_LONG_PRESS_MS)));
+    }
 }

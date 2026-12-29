@@ -70,4 +70,19 @@ public class KeyBindingValidatorTest {
         assertTrue(KeyBindingValidator.isAllowedBossKey(KeyEvent.KEYCODE_PROG_RED, AppPreferences.DEFAULT_CONFIRM_KEY));
         assertTrue(KeyBindingValidator.isAllowedBossKey(4062, AppPreferences.DEFAULT_CONFIRM_KEY));
     }
+
+    @Test
+    public void unknownKeyCodeIsAllowedOnlyWithPositiveScanCode() {
+        assertTrue(KeyBindingValidator.isAllowedBossKeyScanCode(377));
+        assertFalse(KeyBindingValidator.isAllowedBossKeyScanCode(0));
+        assertFalse(KeyBindingValidator.isAllowedBossKeyScanCode(-1));
+
+        assertTrue(KeyBindingValidator.isAllowedBossKey(
+                KeyEvent.KEYCODE_UNKNOWN, 377, AppPreferences.DEFAULT_CONFIRM_KEY));
+        assertFalse(KeyBindingValidator.isAllowedBossKey(
+                KeyEvent.KEYCODE_UNKNOWN, 0, AppPreferences.DEFAULT_CONFIRM_KEY));
+        // Even with a positive scanCode, a reserved keyCode like DPAD_CENTER stays blocked
+        assertFalse(KeyBindingValidator.isAllowedBossKey(
+                KeyEvent.KEYCODE_DPAD_CENTER, 353, AppPreferences.DEFAULT_CONFIRM_KEY));
+    }
 }

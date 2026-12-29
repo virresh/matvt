@@ -17,9 +17,11 @@
     <string name="KeyDetection_Help_BossKey">Press and Hold a key for 3 seconds then release it to set as Boss Key\n\nBoss key allows you to Enable/Disable Mouse Service as well as Toggle b/w Scroll and D-Pad Mode.\nIf the popup does not appear then that key is incompatible.</string>
     <string name="confirm_changes_title">Confirm your changes</string>
     <string name="confirm_set_boss_key_message">Do you really want to set Key \"%1$d\" as new Boss Key??</string>
+    <string name="confirm_set_boss_key_scancode_message">Do you really want to set Scan Code \"%1$d\" as new Boss Key??</string>
     <string name="yes">YES</string>
     <string name="no">NO</string>
     <string name="new_boss_key_toast">New Boss key is : %1$d</string>
+    <string name="new_boss_key_scancode_toast">New Boss key is : SC:%1$d</string>
     <string name="boss_key_reserved_toast">Key %1$d is reserved for navigation or selection and cannot be set as Boss Key</string>
     <string name="confirm_key_reserved_toast">Key %1$d cannot be set as Confirm Key (conflicts with D-pad or Boss Key)</string>
     <string-array name="mouse_style_arr">
