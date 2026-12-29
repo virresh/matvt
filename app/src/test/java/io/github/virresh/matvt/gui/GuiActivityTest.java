@@ -247,6 +247,23 @@ public class GuiActivityTest {
         assertFalse(appPreferences.hasBossKeyScanCode());
     }
 
+    @Test
+    public void legacyReservedStoredBossKeyIsRepairedAndPersistedOnLaunch() {
+        appPreferences.setBossKeyValue(KeyEvent.KEYCODE_DPAD_CENTER);
+        appPreferences.setOverrideStatus(true);
+
+        launch();
+
+        assertEquals(AppPreferences.DEFAULT_BOSS_KEY, appPreferences.getBossKeyValue());
+        assertFalse(appPreferences.isOverriding());
+        assertEquals(String.valueOf(AppPreferences.DEFAULT_BOSS_KEY),
+                activity.et_boss_override.getText().toString());
+        assertEquals(
+                activity.getString(io.github.virresh.matvt.R.string.boss_key_reset_toast,
+                        KeyEvent.KEYCODE_DPAD_CENTER),
+                org.robolectric.shadows.ShadowToast.getTextOfLatestToast());
+    }
+
     // -------------------------------------------------------------------- checkboxes
 
     @Test

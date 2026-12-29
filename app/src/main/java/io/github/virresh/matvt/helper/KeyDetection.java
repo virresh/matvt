@@ -79,7 +79,7 @@ public class KeyDetection extends AppCompatActivity {
 
             @Override
             public void onBossKeyRejected(int keyCode) {
-                showToast(getString(R.string.boss_key_reserved_toast, keyCode));
+                showRejectedBossKeyToast(keyCode);
             }
         });
     }
@@ -109,12 +109,19 @@ public class KeyDetection extends AppCompatActivity {
         super.onDestroy();
     }
 
-    private void showToast(String message) {
+    private void showToast(String message, int duration) {
         if (activeToast != null) {
             activeToast.cancel();
         }
-        activeToast = Toast.makeText(this, message, Toast.LENGTH_SHORT);
+        activeToast = Toast.makeText(this, message, duration);
         activeToast.show();
+    }
+
+    private void showRejectedBossKeyToast(int keyCode) {
+        String message = keyCode <= KeyEvent.KEYCODE_UNKNOWN
+                ? getString(R.string.boss_key_invalid_toast)
+                : getString(R.string.boss_key_reserved_toast, keyCode);
+        showToast(message, Toast.LENGTH_LONG);
     }
 
     private void showChangeBossKeyDialog(int keyCode) {
@@ -127,7 +134,7 @@ public class KeyDetection extends AppCompatActivity {
         builder.setMessage(getString(R.string.confirm_set_boss_key_message, keyCode));
         builder.setPositiveButton(R.string.yes, (dialogInterface, i) -> {
             if (!keyEventHandler.confirmBossKey(keyCode)) {
-                showToast(getString(R.string.boss_key_reserved_toast, keyCode));
+                showRejectedBossKeyToast(keyCode);
                 dialogInterface.dismiss();
                 return;
             }
@@ -135,7 +142,7 @@ public class KeyDetection extends AppCompatActivity {
             if (service != null) {
                 service.updatePreferences();
             }
-            showToast(getString(R.string.new_boss_key_toast, keyCode));
+            showToast(getString(R.string.new_boss_key_toast, keyCode), Toast.LENGTH_SHORT);
             dialogInterface.dismiss();
             finish();
         });
@@ -158,7 +165,7 @@ public class KeyDetection extends AppCompatActivity {
         builder.setMessage(getString(R.string.confirm_set_boss_key_scancode_message, scanCode));
         builder.setPositiveButton(R.string.yes, (dialogInterface, i) -> {
             if (!keyEventHandler.confirmBossKeyScanCode(scanCode)) {
-                showToast(getString(R.string.boss_key_reserved_toast, KeyEvent.KEYCODE_UNKNOWN));
+                showRejectedBossKeyToast(KeyEvent.KEYCODE_UNKNOWN);
                 dialogInterface.dismiss();
                 return;
             }
@@ -166,7 +173,7 @@ public class KeyDetection extends AppCompatActivity {
             if (service != null) {
                 service.updatePreferences();
             }
-            showToast(getString(R.string.new_boss_key_scancode_toast, scanCode));
+            showToast(getString(R.string.new_boss_key_scancode_toast, scanCode), Toast.LENGTH_SHORT);
             dialogInterface.dismiss();
             finish();
         });

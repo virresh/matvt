@@ -464,20 +464,28 @@ public class BaseEngineTest {
 
     @Test
     public void reservedStoredBossKeyFallsBackToDefaultSoNavigationNeverBricks() {
+        notifier.clear();
         when(mockPreferences.getBossKeyValue()).thenReturn(KeyEvent.KEYCODE_DPAD_CENTER);
         engine.updateFromPreferences();
 
         assertEquals(AppPreferences.DEFAULT_BOSS_KEY, engine.bossKey);
+        verify(mockPreferences).setOverrideStatus(false);
+        verify(mockPreferences).setBossKeyValue(AppPreferences.DEFAULT_BOSS_KEY);
+        assertEquals(1, notifier.notifications.size());
+        assertFalse(notifier.notifications.get(0).suppressToast);
+        assertTrue(notifier.notifications.get(0).message.contains("reset to default"));
         assertFalse("DPAD_CENTER must pass through in DPAD mode",
                 engine.perform(TestKeyEvents.keyDown(KeyEvent.KEYCODE_DPAD_CENTER)));
         assertEquals(BaseEngine.OperatingMode.DPAD, engine.getOperatingMode());
 
-        // Custom confirm key collision also falls back safely
+        // Custom confirm key collision also falls back and persists safely
+        notifier.clear();
         when(mockPreferences.getConfirmKeyValue()).thenReturn(KeyEvent.KEYCODE_BUTTON_A);
         when(mockPreferences.getBossKeyValue()).thenReturn(KeyEvent.KEYCODE_BUTTON_A);
         engine.updateFromPreferences();
 
         assertEquals(AppPreferences.DEFAULT_BOSS_KEY, engine.bossKey);
+        assertEquals(1, notifier.notifications.size());
         assertFalse(engine.perform(TestKeyEvents.keyDown(KeyEvent.KEYCODE_BUTTON_A)));
     }
 

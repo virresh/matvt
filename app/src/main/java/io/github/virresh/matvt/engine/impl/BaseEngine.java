@@ -274,9 +274,13 @@ public abstract class BaseEngine implements MouseEmulationEngine {
         int loadedConfirmKey = appPreferences.getConfirmKeyValue();
         if (loadedConfirmKey <= KeyEvent.KEYCODE_UNKNOWN || KeyBindingValidator.isNavigationKey(loadedConfirmKey)) {
             Log.w(LOG_TAG, "Stored confirm key " + loadedConfirmKey
-                    + " is invalid or reserved; falling back to default confirm key "
+                    + " is invalid or reserved; resetting to default confirm key "
                     + AppPreferences.DEFAULT_CONFIRM_KEY);
             confirmKey = AppPreferences.DEFAULT_CONFIRM_KEY;
+            appPreferences.setConfirmKeyValue(AppPreferences.DEFAULT_CONFIRM_KEY);
+            feedbackNotifier.notify(mService,
+                    "Confirm key " + loadedConfirmKey + " is reserved and was reset to default (OK)",
+                    false);
         } else {
             confirmKey = loadedConfirmKey;
         }
@@ -297,9 +301,14 @@ public abstract class BaseEngine implements MouseEmulationEngine {
         } else {
             Log.w(LOG_TAG, "Stored boss key " + loadedBossKey
                     + " is reserved or conflicts with confirm key " + confirmKey
-                    + "; falling back to default boss key " + AppPreferences.DEFAULT_BOSS_KEY);
+                    + "; resetting to default boss key " + AppPreferences.DEFAULT_BOSS_KEY);
             bossKey = AppPreferences.DEFAULT_BOSS_KEY;
             bossKeyScanCode = AppPreferences.NO_SCAN_CODE;
+            appPreferences.setOverrideStatus(false);
+            appPreferences.setBossKeyValue(AppPreferences.DEFAULT_BOSS_KEY);
+            feedbackNotifier.notify(mService,
+                    "Boss key " + loadedBossKey + " is reserved and was reset to default (Mute)",
+                    false);
         }
         boolean isBordered = appPreferences.getMouseBordered();
 

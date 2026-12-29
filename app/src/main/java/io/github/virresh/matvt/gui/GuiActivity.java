@@ -117,6 +117,7 @@ public class GuiActivity extends AppCompatActivity {
         engineTypeAdapter.setDropDownViewResource(R.layout.spinner_dropdown_text_gui);
         sp_engine_type.setAdapter(engineTypeAdapter);
 
+        sanitizeStoredKeyBindings();
         checkValues(iconStyleSpinnerAdapter, engineRegistry, engineDescriptors);
 
         bt_saveBossKeyValue.setOnClickListener(view -> {
@@ -132,7 +133,7 @@ public class GuiActivity extends AppCompatActivity {
                 }
                 if (!KeyBindingValidator.isAllowedBossKeyScanCode(scanCode)) {
                     et_boss_override.setText(appPreferences.formatBossKeyDisplay());
-                    Toast.makeText(GuiActivity.this, getString(R.string.boss_key_reserved_toast, 0), Toast.LENGTH_SHORT).show();
+                    Toast.makeText(GuiActivity.this, R.string.boss_key_invalid_toast, Toast.LENGTH_LONG).show();
                     return;
                 }
                 appPreferences.setBossKeyScanCode(scanCode);
@@ -147,12 +148,15 @@ public class GuiActivity extends AppCompatActivity {
                 keyValue = dat.isEmpty() ? AppPreferences.DEFAULT_BOSS_KEY : Integer.parseInt(dat);
             } catch (NumberFormatException e) {
                 et_boss_override.setText(appPreferences.formatBossKeyDisplay());
-                Toast.makeText(GuiActivity.this, getString(R.string.boss_key_reserved_toast, 0), Toast.LENGTH_SHORT).show();
+                Toast.makeText(GuiActivity.this, R.string.boss_key_invalid_toast, Toast.LENGTH_LONG).show();
                 return;
             }
             if (!KeyBindingValidator.isAllowedBossKey(keyValue, appPreferences.getConfirmKeyValue())) {
                 et_boss_override.setText(appPreferences.formatBossKeyDisplay());
-                Toast.makeText(GuiActivity.this, getString(R.string.boss_key_reserved_toast, keyValue), Toast.LENGTH_SHORT).show();
+                String message = keyValue <= android.view.KeyEvent.KEYCODE_UNKNOWN
+                        ? getString(R.string.boss_key_invalid_toast)
+                        : getString(R.string.boss_key_reserved_toast, keyValue);
+                Toast.makeText(GuiActivity.this, message, Toast.LENGTH_LONG).show();
                 return;
             }
             appPreferences.setOverrideStatus(keyValue != AppPreferences.DEFAULT_BOSS_KEY);
@@ -168,12 +172,12 @@ public class GuiActivity extends AppCompatActivity {
                 keyValue = dat.isEmpty() ? AppPreferences.DEFAULT_CONFIRM_KEY : Integer.parseInt(dat);
             } catch (NumberFormatException e) {
                 et_confirm_override.setText(String.valueOf(appPreferences.getConfirmKeyValue()));
-                Toast.makeText(GuiActivity.this, getString(R.string.confirm_key_reserved_toast, 0), Toast.LENGTH_SHORT).show();
+                Toast.makeText(GuiActivity.this, getString(R.string.confirm_key_reserved_toast, 0), Toast.LENGTH_LONG).show();
                 return;
             }
             if (!KeyBindingValidator.isAllowedConfirmKey(keyValue, appPreferences.getBossKeyValue())) {
                 et_confirm_override.setText(String.valueOf(appPreferences.getConfirmKeyValue()));
-                Toast.makeText(GuiActivity.this, getString(R.string.confirm_key_reserved_toast, keyValue), Toast.LENGTH_SHORT).show();
+                Toast.makeText(GuiActivity.this, getString(R.string.confirm_key_reserved_toast, keyValue), Toast.LENGTH_LONG).show();
                 return;
             }
             appPreferences.setConfirmKeyValue(keyValue);
@@ -267,6 +271,23 @@ public class GuiActivity extends AppCompatActivity {
 
         populateText();
         findViewById(R.id.gui_setup_perm).setOnClickListener(view -> askPermissions());
+    }
+
+    private void sanitizeStoredKeyBindings() {
+        int storedConfirmKey = appPreferences.getConfirmKeyValue();
+        if (storedConfirmKey <= android.view.KeyEvent.KEYCODE_UNKNOWN
+                || KeyBindingValidator.isNavigationKey(storedConfirmKey)) {
+            appPreferences.setConfirmKeyValue(AppPreferences.DEFAULT_CONFIRM_KEY);
+            Toast.makeText(this, getString(R.string.confirm_key_reset_toast, storedConfirmKey), Toast.LENGTH_LONG).show();
+            storedConfirmKey = AppPreferences.DEFAULT_CONFIRM_KEY;
+        }
+        int storedBossKey = appPreferences.getBossKeyValue();
+        int storedBossScanCode = appPreferences.getBossKeyScanCode();
+        if (!KeyBindingValidator.isAllowedBossKey(storedBossKey, storedBossScanCode, storedConfirmKey)) {
+            appPreferences.setOverrideStatus(false);
+            appPreferences.setBossKeyValue(AppPreferences.DEFAULT_BOSS_KEY);
+            Toast.makeText(this, getString(R.string.boss_key_reset_toast, storedBossKey), Toast.LENGTH_LONG).show();
+        }
     }
 
     private void checkValues(IconStyleSpinnerAdapter adapter,

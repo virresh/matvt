@@ -166,6 +166,21 @@ public class KeyDetectionTest {
         org.junit.Assert.assertTrue(prefs.hasBossKeyScanCode());
     }
 
+    @Test
+    public void holdingUnknownKeyWithoutScanCodeShowsInvalidKeyToast() {
+        KeyEvent longHoldUnknown = new KeyEvent(1000L, 2500L, KeyEvent.ACTION_DOWN,
+                KeyEvent.KEYCODE_UNKNOWN, 5, 0, 0, 0);
+        Intent intent = new Intent(KeyDetection.ACTION_KEY_EVENT);
+        intent.putExtra(KeyDetection.EXTRA_KEY_EVENT, longHoldUnknown);
+        intent.putExtra(KeyDetection.EXTRA_KEY_ACTION, KeyEvent.ACTION_DOWN);
+        send(intent);
+
+        assertEquals(null, org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog());
+        assertEquals(
+                context.getString(R.string.boss_key_invalid_toast),
+                org.robolectric.shadows.ShadowToast.getTextOfLatestToast());
+    }
+
     private void broadcast(int action, int keyCode) {
         Intent intent = new Intent(KeyDetection.ACTION_KEY_EVENT);
         intent.putExtra(KeyDetection.EXTRA_KEY_EVENT, new KeyEvent(action, keyCode));
